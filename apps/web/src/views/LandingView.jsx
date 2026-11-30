@@ -92,7 +92,7 @@ const LAB_CARDS = [
 export default function LandingView({ onNavigate }) {
   return (
     <div style={{ maxWidth: '1440px', margin: '0 auto', padding: '32px 24px 80px' }}>
-      
+
       {/* Hero Section */}
       <section style={{
         display: 'grid',
@@ -102,7 +102,7 @@ export default function LandingView({ onNavigate }) {
         minHeight: '520px',
         marginBottom: '64px'
       }} className="landing-hero-grid">
-        
+
         {/* Left Column: Headlines & Call to Action */}
         <div>
           <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', marginBottom: '18px' }}>
@@ -118,20 +118,18 @@ export default function LandingView({ onNavigate }) {
             fontWeight: 800,
             lineHeight: 1.1,
             letterSpacing: '-1.5px',
-            color: '#fff',
+            color: '#000000',
             margin: '0 0 18px 0'
           }}>
             Explore the <span style={{
-              background: 'linear-gradient(135deg, var(--cyan-400), var(--violet-400))',
-              WebkitBackgroundClip: 'text',
-              WebkitTextFillColor: 'transparent'
+              color: '#0369A1',
             }}>Quantum Physics</span> Inside Your Digital World.
           </h1>
 
           <p style={{
             fontSize: '16px',
             lineHeight: 1.65,
-            color: 'var(--text-normal)',
+            color: '#111827',
             maxWidth: '620px',
             margin: '0 0 28px 0'
           }}>
@@ -198,7 +196,7 @@ export default function LandingView({ onNavigate }) {
               height: '100%',
               fontFamily: 'var(--font-mono)',
               fontSize: '12px',
-              color: 'var(--cyan-400)'
+              color: '#0369A1'
             }}>
               INITIALIZING 3D SEMICONDUCTOR MODEL…
             </div>
@@ -212,10 +210,10 @@ export default function LandingView({ onNavigate }) {
       <section style={{ marginBottom: '64px' }}>
         <div style={{ marginBottom: '22px' }}>
           <div className="qml-badge qml-badge-cyan" style={{ marginBottom: '8px' }}>THE PHYSICAL CONTINUUM</div>
-          <h2 style={{ fontSize: '26px', fontWeight: 700, color: '#fff', margin: '0 0 8px 0' }}>
+          <h2 style={{ fontSize: '26px', fontWeight: 700, color: '#000000', margin: '0 0 8px 0' }}>
             From Classical Bytes to Quantum Wavepackets
           </h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: 0, maxWidth: '780px' }}>
+          <p style={{ color: '#334155', fontSize: '14px', margin: 0, maxWidth: '780px' }}>
             Every level of digital storage is connected. Click any stage to jump directly into the simulation:
           </p>
         </div>
@@ -225,7 +223,7 @@ export default function LandingView({ onNavigate }) {
           gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
           gap: '12px',
         }} className="journey-grid">
-          {JOURNEY_STEPS.map((item, idx) => (
+          {JOURNEY_STEPS.map((item) => (
             <button
               key={item.step}
               onClick={() => onNavigate(item.target)}
@@ -233,34 +231,34 @@ export default function LandingView({ onNavigate }) {
               style={{
                 padding: '16px 12px',
                 textAlign: 'left',
-                border: '1px solid var(--border-subtle)',
-                background: 'rgba(14, 22, 39, 0.75)',
+                border: '1px solid #E2E8F0',
+                background: '#FFFFFF',
                 cursor: 'pointer',
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '8px',
                 transition: 'all 0.2s ease',
-                color: 'inherit'
+                color: '#000000'
               }}
               onMouseEnter={(e) => {
-                e.currentTarget.style.borderColor = 'var(--cyan-400)';
+                e.currentTarget.style.borderColor = '#0284C7';
                 e.currentTarget.style.transform = 'translateY(-2px)';
               }}
               onMouseLeave={(e) => {
-                e.currentTarget.style.borderColor = 'var(--border-subtle)';
+                e.currentTarget.style.borderColor = '#E2E8F0';
                 e.currentTarget.style.transform = 'none';
               }}
             >
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--cyan-400)' }}>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: '#0369A1', fontWeight: 700 }}>
                   STAGE {item.step}
                 </span>
-                <span style={{ fontSize: '10px', opacity: 0.4 }}>➔</span>
+                <span style={{ fontSize: '10px', opacity: 0.6 }}>➔</span>
               </div>
-              <b style={{ fontSize: '12px', color: '#fff', lineHeight: 1.3, letterSpacing: '0.2px' }}>
+              <b style={{ fontSize: '12px', color: '#000000', lineHeight: 1.3, letterSpacing: '0.2px' }}>
                 {item.title}
               </b>
-              <p style={{ margin: 0, fontSize: '10px', color: 'var(--text-muted)', lineHeight: 1.4 }}>
+              <p style={{ margin: 0, fontSize: '10px', color: '#334155', lineHeight: 1.4 }}>
                 {item.desc}
               </p>
             </button>
@@ -272,10 +270,10 @@ export default function LandingView({ onNavigate }) {
       <section style={{ marginBottom: '64px' }}>
         <div style={{ marginBottom: '24px' }}>
           <div className="qml-badge qml-badge-violet" style={{ marginBottom: '8px' }}>EXPLORATION MODULES</div>
-          <h2 style={{ fontSize: '26px', fontWeight: 700, color: '#fff', margin: '0 0 8px 0' }}>
+          <h2 style={{ fontSize: '26px', fontWeight: 700, color: '#000000', margin: '0 0 8px 0' }}>
             Interactive Scientific Workstations
           </h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '14px', margin: 0 }}>
+          <p style={{ color: '#334155', fontSize: '14px', margin: 0 }}>
             Dedicated workstations with rigorous mathematical models, interactive 3D visualizations, and precision controls:
           </p>
         </div>
@@ -305,11 +303,11 @@ export default function LandingView({ onNavigate }) {
                   <span style={{ fontSize: '18px' }}>{card.icon}</span>
                 </div>
 
-                <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#fff', margin: '0 0 10px 0' }}>
+                <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#000000', margin: '0 0 10px 0' }}>
                   {card.title}
                 </h3>
 
-                <p style={{ fontSize: '13px', lineHeight: 1.6, color: 'var(--text-normal)', margin: '0 0 18px 0' }}>
+                <p style={{ fontSize: '13px', lineHeight: 1.6, color: '#111827', margin: '0 0 18px 0' }}>
                   {card.desc}
                 </p>
 
@@ -318,10 +316,11 @@ export default function LandingView({ onNavigate }) {
                     <span key={s} style={{
                       fontSize: '10px',
                       fontFamily: 'var(--font-mono)',
-                      background: 'rgba(255, 255, 255, 0.04)',
+                      background: '#F8FAFC',
+                      border: '1px solid #E2E8F0',
                       padding: '3px 8px',
                       borderRadius: '4px',
-                      color: 'var(--text-muted)'
+                      color: '#334155'
                     }}>
                       • {s}
                     </span>
@@ -343,19 +342,19 @@ export default function LandingView({ onNavigate }) {
       </section>
 
       {/* Scientific Principles Section */}
-      <section className="glass-panel crosshair-corners" style={{ padding: '36px', background: 'rgba(10, 16, 30, 0.85)' }}>
+      <section className="glass-panel crosshair-corners" style={{ padding: '36px', background: '#FFFFFF' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 1fr) minmax(300px, 1fr)', gap: '32px' }} className="principles-grid">
           <div>
             <div className="qml-badge qml-badge-emerald" style={{ marginBottom: '12px' }}>PHYSICAL RIGOR & INTEGRITY</div>
-            <h3 style={{ fontSize: '22px', fontWeight: 700, color: '#fff', margin: '0 0 14px 0' }}>
+            <h3 style={{ fontSize: '22px', fontWeight: 700, color: '#000000', margin: '0 0 14px 0' }}>
               True Numerical Modeling, Not Decorative Visuals
             </h3>
-            <p style={{ fontSize: '13px', lineHeight: 1.7, color: 'var(--text-normal)', margin: '0 0 14px 0' }}>
+            <p style={{ fontSize: '13px', lineHeight: 1.7, color: '#111827', margin: '0 0 14px 0' }}>
               Unlike generic educational animations, Quantum Memory Lab runs actual numerical solutions on every parameter change.
               Changing the oxide thickness immediately recalculates the 1D stationary Schrödinger wave solution, evaluates the semiclassical
               WKB integral, computes the Fowler–Nordheim field emission current density, and updates the cell threshold voltage.
             </p>
-            <p style={{ fontSize: '13px', lineHeight: 1.7, color: 'var(--text-muted)', margin: 0 }}>
+            <p style={{ fontSize: '13px', lineHeight: 1.7, color: '#334155', margin: 0 }}>
               All equations, boundary conditions, and illustrative assumptions are completely transparent and documented according to peer-reviewed solid-state semiconductor physics.
             </p>
           </div>
@@ -367,17 +366,17 @@ export default function LandingView({ onNavigate }) {
             gap: '12px',
             fontFamily: 'var(--font-mono)',
             fontSize: '12px',
-            background: 'rgba(5, 8, 15, 0.65)',
+            background: '#F8FAFC',
             padding: '20px',
             borderRadius: '8px',
-            border: '1px solid var(--border-subtle)'
+            border: '1px solid #CBD5E1'
           }}>
-            <div style={{ color: 'var(--cyan-400)', fontWeight: 600 }}>GOVERNING EQUATIONS IN ENGINE:</div>
-            <div style={{ color: '#cbd5e1' }}>1. Schrödinger 1D: <code style={{ color: 'var(--cyan-300)' }}>-(ℏ²/2m*) ∂²ψ/∂x² + V(x)ψ = Eψ</code></div>
-            <div style={{ color: '#cbd5e1' }}>2. WKB Transmission: <code style={{ color: 'var(--violet-300)' }}>T ≈ exp(-2 ∫ κ(x) dx)</code></div>
-            <div style={{ color: '#cbd5e1' }}>3. Fowler–Nordheim: <code style={{ color: 'var(--emerald-400)' }}>J_FN = (A F²/φ) exp(-B φ^1.5 / F)</code></div>
-            <div style={{ color: '#cbd5e1' }}>4. Transferred Charge: <code style={{ color: 'var(--amber-400)' }}>ΔQ = J_FN · A_eff · t_pulse</code></div>
-            <div style={{ color: '#cbd5e1' }}>5. Threshold Shift: <code style={{ color: '#fff' }}>ΔV_t = ΔQ / C_cg</code></div>
+            <div style={{ color: '#0369A1', fontWeight: 700 }}>GOVERNING EQUATIONS IN ENGINE:</div>
+            <div style={{ color: '#000000' }}>1. Schrödinger 1D: <code style={{ color: '#0369A1' }}>-(ℏ²/2m*) ∂²ψ/∂x² + V(x)ψ = Eψ</code></div>
+            <div style={{ color: '#000000' }}>2. WKB Transmission: <code style={{ color: '#6D28D9' }}>T ≈ exp(-2 ∫ κ(x) dx)</code></div>
+            <div style={{ color: '#000000' }}>3. Fowler–Nordheim: <code style={{ color: '#15803D' }}>J_FN = (A F²/φ) exp(-B φ^1.5 / F)</code></div>
+            <div style={{ color: '#000000' }}>4. Transferred Charge: <code style={{ color: '#B45309' }}>ΔQ = J_FN · A_eff · t_pulse</code></div>
+            <div style={{ color: '#000000' }}>5. Threshold Shift: <code style={{ color: '#000000', fontWeight: 700 }}>ΔV_t = ΔQ / C_cg</code></div>
           </div>
         </div>
       </section>

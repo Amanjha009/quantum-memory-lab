@@ -136,8 +136,7 @@ export default function QuantumLabView({
             className="glass-panel"
             style={{
               position: 'relative',
-              height: '520px',
-              overflow: 'hidden',
+              height: 'auto',
               borderRadius: '10px',
               border: '1px solid var(--border-medium)',
             }}

@@ -1,25 +1,55 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import {
+  setupStudioEnvironment,
+  createBrushedMetalTextures,
+  createBeveledBoxGeometry,
+} from '../core/threeStudio.js';
 
 export default function Smartphone3DScene({
   powered = true,
   activePhoto = null,
   activeTab = 'Photos',
-  onRotatePrompt,
+  saveAnimStage = 0, // 0 = idle, 1..5 = live photo save pipeline animation
 }) {
+  const outerWrapperRef = useRef(null);
   const containerRef = useRef(null);
-  const [viewAngle, setViewAngle] = useState('front'); // 'front' | 'back' | 'iso'
+  const [viewAngle, setViewAngle] = useState('iso');
+  const [isMaximized, setIsMaximized] = useState(false);
+
+  const toggleMaximize = async () => {
+    const el = outerWrapperRef.current;
+    if (!isMaximized) {
+      setIsMaximized(true);
+      if (el?.requestFullscreen) {
+        try { await el.requestFullscreen(); } catch {}
+      }
+    } else {
+      setIsMaximized(false);
+      if (document.fullscreenElement) {
+        try { await document.exitFullscreen(); } catch {}
+      }
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && isMaximized) setIsMaximized(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isMaximized]);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    // 1. Scene, Camera, Renderer
+    // 1. Clean White Studio Scene & Camera
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xf5f6f4);
+    scene.background = new THREE.Color(0xffffff);
 
-    const camera = new THREE.PerspectiveCamera(35, container.clientWidth / container.clientHeight, 0.1, 50);
-    camera.position.set(0, 0, 7.8);
+    const camera = new THREE.PerspectiveCamera(32, container.clientWidth / container.clientHeight, 0.1, 50);
+    camera.position.set(0, 0.15, 7.2);
     camera.lookAt(0, 0, 0);
 
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
@@ -27,83 +57,83 @@ export default function Smartphone3DScene({
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
 
-    // 2. Realistic Studio Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.3);
+    const disposeEnv = setupStudioEnvironment(scene, renderer, 0.92);
+    const metalTex = createBrushedMetalTextures();
+
+    // 2. Studio Lighting Rig
+    const ambientLight = new THREE.AmbientLight(0xffffff, 0.85);
     scene.add(ambientLight);
 
-    const keyLight = new THREE.DirectionalLight(0xfffaf0, 2.4);
+    const keyLight = new THREE.DirectionalLight(0xfffaf5, 2.3);
     keyLight.position.set(5, 8, 7);
     keyLight.castShadow = true;
     keyLight.shadow.mapSize.width = 1024;
     keyLight.shadow.mapSize.height = 1024;
+    keyLight.shadow.bias = -0.0004;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0x93c5fd, 1.8);
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 1.6);
     rimLight.position.set(-6, 4, -6);
     scene.add(rimLight);
 
-    const fillLight = new THREE.DirectionalLight(0xe2e8f0, 1.0);
-    fillLight.position.set(0, -6, 5);
-    scene.add(fillLight);
-
-    // Subtle floor pedestal shadow
-    const floorShadowGeo = new THREE.PlaneGeometry(6, 6);
-    const floorShadowMat = new THREE.MeshBasicMaterial({
-      color: 0x0f172a,
-      transparent: true,
-      opacity: 0.14,
-      depthWrite: false,
-    });
-    const floorShadow = new THREE.Mesh(floorShadowGeo, floorShadowMat);
+    // Radial soft pedestal shadow
+    const shCanvas = document.createElement('canvas');
+    shCanvas.width = 256;
+    shCanvas.height = 256;
+    const shCtx = shCanvas.getContext('2d');
+    const shGrad = shCtx.createRadialGradient(128, 128, 8, 128, 128, 120);
+    shGrad.addColorStop(0, 'rgba(15, 23, 42, 0.22)');
+    shGrad.addColorStop(0.65, 'rgba(15, 23, 42, 0.06)');
+    shGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    shCtx.fillStyle = shGrad;
+    shCtx.fillRect(0, 0, 256, 256);
+    const floorShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(5.2, 5.2),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shCanvas), transparent: true, depthWrite: false })
+    );
     floorShadow.rotation.x = -Math.PI / 2;
-    floorShadow.position.y = -2.25;
+    floorShadow.position.y = -2.28;
     scene.add(floorShadow);
 
-    // 3. Complete 3D Smartphone Root Group
+    // 3. Complete Flagship Smartphone Assembly
     const phoneGroup = new THREE.Group();
     scene.add(phoneGroup);
 
-    // Dimensions: Modern flagship phone scale (ratio ~19.5:9, height 3.6, width 1.75, depth 0.22)
-    const phoneW = 1.82;
-    const phoneH = 3.75;
-    const phoneD = 0.20;
-    const cornerR = 0.28;
+    const phoneW = 1.84;
+    const phoneH = 3.78;
+    const phoneD = 0.19;
+    const cornerR = 0.29;
 
-    // Materials
     const titaniumFrameMat = new THREE.MeshStandardMaterial({
-      color: 0x272c35, // Natural brushed titanium
-      metalness: 0.88,
-      roughness: 0.26,
+      color: 0x334155,
+      metalness: 0.90,
+      roughness: 0.24,
+      bumpMap: metalTex.bumpMap,
+      bumpScale: 0.005,
     });
 
     const backGlassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x181e26, // Matte space grey frosted glass
-      roughness: 0.38,
-      metalness: 0.22,
-      clearcoat: 0.7,
-      clearcoatRoughness: 0.25,
+      color: 0x1e293b,
+      roughness: 0.34,
+      metalness: 0.18,
+      clearcoat: 0.85,
+      clearcoatRoughness: 0.18,
     });
 
-    const bezelMat = new THREE.MeshBasicMaterial({ color: 0x05070a });
+    const bezelMat = new THREE.MeshStandardMaterial({ color: 0x05070a, roughness: 0.15, metalness: 0.3 });
 
-    const screenOffMat = new THREE.MeshStandardMaterial({
-      color: 0x080b10,
-      roughness: 0.15,
-      metalness: 0.3,
-    });
-
-    // Screen dynamic texture canvas
+    // Dynamic High-DPI OLED Display Canvas
     const screenCanvas = document.createElement('canvas');
     screenCanvas.width = 512;
     screenCanvas.height = 1024;
     const sCtx = screenCanvas.getContext('2d');
 
-    const updateScreenTexture = () => {
+    const drawScreen = (animStage = 0, pulseT = 0) => {
       if (!sCtx) return;
       if (!powered) {
         sCtx.fillStyle = '#05070a';
@@ -111,84 +141,104 @@ export default function Smartphone3DScene({
         return;
       }
 
-      // Elegant gradient wallpaper
       const grad = sCtx.createLinearGradient(0, 0, 512, 1024);
       grad.addColorStop(0, '#0f172a');
-      grad.addColorStop(0.4, '#1e293b');
-      grad.addColorStop(0.7, '#0369a1');
-      grad.addColorStop(1, '#0284c7');
+      grad.addColorStop(0.5, '#1e293b');
+      grad.addColorStop(1, '#0369a1');
       sCtx.fillStyle = grad;
       sCtx.fillRect(0, 0, 512, 1024);
 
-      // Status Bar
       sCtx.fillStyle = '#ffffff';
-      sCtx.font = 'bold 28px Inter, sans-serif';
-      sCtx.fillText('09:41', 40, 56);
-      sCtx.font = '22px Inter, sans-serif';
-      sCtx.fillText('5G ▰ 94%', 380, 56);
+      sCtx.font = 'bold 26px Inter, sans-serif';
+      sCtx.fillText('09:41', 42, 58);
+      sCtx.font = '20px Inter, sans-serif';
+      sCtx.fillText('5G · UFS 4.0', 345, 58);
 
-      // Photo preview or active view if available
-      if (activePhoto && activePhoto.preview) {
+      if (activePhoto) {
         sCtx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-        sCtx.roundRect(40, 180, 432, 432, 24);
-        sCtx.fill();
-        sCtx.fillStyle = '#ffffff';
-        sCtx.font = 'bold 26px Inter, sans-serif';
-        sCtx.fillText(activePhoto.title || activePhoto.name || 'Sample Photo', 60, 240);
-        sCtx.font = '20px JetBrains Mono, monospace';
-        sCtx.fillStyle = '#38bdf8';
-        sCtx.fillText('256 KB · LBA 0-1 Assigned', 60, 280);
-        sCtx.fillStyle = '#e2e8f0';
-        sCtx.font = '20px Inter, sans-serif';
-        sCtx.fillText('NAND Flash Memory Lab', 60, 540);
-        sCtx.fillText('Quantum Fowler-Nordheim Ready', 60, 575);
-      } else {
-        // App Grid
-        sCtx.fillStyle = 'rgba(255, 255, 255, 0.1)';
-        sCtx.roundRect(40, 160, 432, 260, 24);
+        sCtx.beginPath();
+        sCtx.roundRect(36, 130, 440, 440, 26);
         sCtx.fill();
 
         sCtx.fillStyle = '#ffffff';
         sCtx.font = 'bold 28px Inter, sans-serif';
-        sCtx.fillText('Quantum Memory Lab', 60, 220);
-        sCtx.fillStyle = '#94a3b8';
-        sCtx.font = '22px Inter, sans-serif';
-        sCtx.fillText('Active App: ' + activeTab, 60, 260);
-        sCtx.font = '18px JetBrains Mono, monospace';
+        sCtx.fillText(activePhoto.title || activePhoto.name || 'Saved Photograph', 58, 195);
+
+        sCtx.font = '20px JetBrains Mono, monospace';
         sCtx.fillStyle = '#38bdf8';
-        sCtx.fillText('UFS 4.0 · 3D BiCS NAND Active', 60, 310);
+        sCtx.fillText(`${activePhoto.sizeBytes || activePhoto.size || 256} Bytes · LBA 0x00`, 58, 240);
+
+        // Simulated landscape preview inside OLED card
+        const picGrad = sCtx.createLinearGradient(58, 270, 454, 490);
+        picGrad.addColorStop(0, '#0284c7');
+        picGrad.addColorStop(0.6, '#38bdf8');
+        picGrad.addColorStop(1, '#0f766e');
+        sCtx.fillStyle = picGrad;
+        sCtx.beginPath();
+        sCtx.roundRect(58, 270, 396, 220, 16);
+        sCtx.fill();
+
+        // Live animated laser scan line if saving
+        if (animStage > 0) {
+          const scanY = 270 + ((Math.sin(pulseT * 3) * 0.5 + 0.5) * 210);
+          sCtx.fillStyle = '#fef08a';
+          sCtx.fillRect(58, scanY, 396, 5);
+        }
+
+        sCtx.fillStyle = '#e2e8f0';
+        sCtx.font = '19px JetBrains Mono, monospace';
+        sCtx.fillText('BYTE 0x41 -> [0,1,0,0,0,0,0,1]', 58, 535);
+      } else {
+        sCtx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+        sCtx.beginPath();
+        sCtx.roundRect(36, 140, 440, 260, 24);
+        sCtx.fill();
+        sCtx.fillStyle = '#ffffff';
+        sCtx.font = 'bold 28px Inter, sans-serif';
+        sCtx.fillText('Quantum Memory Lab', 60, 210);
+        sCtx.fillStyle = '#cbd5e1';
+        sCtx.font = '22px Inter, sans-serif';
+        sCtx.fillText('Active App: ' + activeTab, 60, 255);
       }
 
-      // Bottom Dock
-      sCtx.fillStyle = 'rgba(255, 255, 255, 0.2)';
-      sCtx.roundRect(40, 880, 432, 85, 42);
+      // Live NAND Storage Status Widget
+      sCtx.fillStyle = animStage > 0 ? 'rgba(16, 185, 129, 0.25)' : 'rgba(255, 255, 255, 0.1)';
+      sCtx.beginPath();
+      sCtx.roundRect(36, 610, 440, 195, 24);
       sCtx.fill();
-
-      // Home indicator bar
       sCtx.fillStyle = '#ffffff';
+      sCtx.font = 'bold 22px JetBrains Mono, monospace';
+      sCtx.fillText(animStage > 0 ? `SAVING TO NAND: STAGE ${animStage}/5` : 'UFS 4.0 FLASH STATUS', 60, 665);
+      sCtx.font = '18px JetBrains Mono, monospace';
+      sCtx.fillStyle = '#7dd3fc';
+      sCtx.fillText('18.0 V ISPP · 9.0 nm SiO₂ Tunneling', 60, 710);
+      sCtx.fillStyle = '#a7f3d0';
+      sCtx.fillText('SECDED (8,4) ECC Verified ✓', 60, 755);
+
+      sCtx.fillStyle = 'rgba(255, 255, 255, 0.2)';
+      sCtx.beginPath();
+      sCtx.roundRect(40, 880, 432, 82, 40);
+      sCtx.fill();
+      sCtx.fillStyle = '#ffffff';
+      sCtx.beginPath();
       sCtx.roundRect(176, 995, 160, 8, 4);
       sCtx.fill();
     };
 
-    updateScreenTexture();
+    drawScreen(saveAnimStage, 0);
     const screenTexture = new THREE.CanvasTexture(screenCanvas);
     screenTexture.generateMipmaps = true;
     screenTexture.minFilter = THREE.LinearMipmapLinearFilter;
 
     const screenMat = new THREE.MeshStandardMaterial({
       map: screenTexture,
-      roughness: 0.1,
-      metalness: 0.1,
+      roughness: 0.08,
+      metalness: 0.08,
     });
 
-    // A. Extruded Rounded Chassis Geometry for Real Metallic Frame
+    // A. Extruded Titanium Chassis with Chamfered Frame
     const phoneShape = new THREE.Shape();
-    const x0 = -phoneW / 2;
-    const y0 = -phoneH / 2;
-    const w = phoneW;
-    const h = phoneH;
-    const r = cornerR;
-
+    const x0 = -phoneW / 2, y0 = -phoneH / 2, w = phoneW, h = phoneH, r = cornerR;
     phoneShape.moveTo(x0 + r, y0);
     phoneShape.lineTo(x0 + w - r, y0);
     phoneShape.quadraticCurveTo(x0 + w, y0, x0 + w, y0 + r);
@@ -199,144 +249,176 @@ export default function Smartphone3DScene({
     phoneShape.lineTo(x0, y0 + r);
     phoneShape.quadraticCurveTo(x0, y0, x0 + r, y0);
 
-    const extrudeSettings = {
+    const chassisGeo = new THREE.ExtrudeGeometry(phoneShape, {
       depth: phoneD,
       bevelEnabled: true,
-      bevelSegments: 4,
+      bevelSegments: 5,
       steps: 1,
       bevelSize: 0.025,
       bevelThickness: 0.025,
-    };
-
-    const chassisGeo = new THREE.ExtrudeGeometry(phoneShape, extrudeSettings);
+    });
     chassisGeo.center();
     const chassisMesh = new THREE.Mesh(chassisGeo, titaniumFrameMat);
     chassisMesh.castShadow = true;
     chassisMesh.receiveShadow = true;
     phoneGroup.add(chassisMesh);
 
-    // B. Back Frosted Glass Plate
-    const backPlateGeo = new THREE.PlaneGeometry(phoneW - 0.06, phoneH - 0.06);
-    const backPlate = new THREE.Mesh(backPlateGeo, backGlassMat);
-    backPlate.position.set(0, 0, -phoneD / 2 - 0.026);
+    // Antenna isolation bands on titanium sides
+    const bandMat = new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.6, metalness: 0.1 });
+    [-phoneW / 2 - 0.022, phoneW / 2 + 0.022].forEach((bx) => {
+      [-phoneH / 2 + 0.45, phoneH / 2 - 0.45].forEach((by) => {
+        const band = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.03, 0.14), bandMat);
+        band.position.set(bx, by, 0);
+        phoneGroup.add(band);
+      });
+    });
+
+    // B. Rounded Back Frosted Ceramic Glass Plate
+    const backShape = new THREE.Shape();
+    const bw = phoneW - 0.08, bh = phoneH - 0.08, br = 0.25;
+    backShape.moveTo(-bw / 2 + br, -bh / 2);
+    backShape.lineTo(bw / 2 - br, -bh / 2);
+    backShape.quadraticCurveTo(bw / 2, -bh / 2, bw / 2, -bh / 2 + br);
+    backShape.lineTo(bw / 2, bh / 2 - br);
+    backShape.quadraticCurveTo(bw / 2, bh / 2, bw / 2 - br, bh / 2);
+    backShape.lineTo(-bw / 2 + br, bh / 2);
+    backShape.quadraticCurveTo(-bw / 2, bh / 2, -bw / 2, bh / 2 - br);
+    backShape.lineTo(-bw / 2, -bh / 2 + br);
+    backShape.quadraticCurveTo(-bw / 2, -bh / 2, -bw / 2 + br, -bh / 2);
+    const backPlate = new THREE.Mesh(new THREE.ShapeGeometry(backShape), backGlassMat);
+    backPlate.position.set(0, 0, -phoneD / 2 - 0.027);
     backPlate.rotation.y = Math.PI;
     phoneGroup.add(backPlate);
 
-    // C. Rear Camera Plateau (Flagship Triple Lens Island)
-    const cameraPlateauGeo = new THREE.BoxGeometry(0.72, 0.72, 0.06);
-    const cameraPlateauMat = new THREE.MeshStandardMaterial({
-      color: 0x1e2530,
-      roughness: 0.25,
-      metalness: 0.75,
+    // C. Rounded Chamfered Camera Island Plateau (Zero sharp BoxGeometry!)
+    const cameraPlateauGeo = createBeveledBoxGeometry(0.76, 0.78, 0.06, 0.14, 4);
+    const cameraPlateauMat = new THREE.MeshPhysicalMaterial({
+      color: 0x0f172a,
+      roughness: 0.18,
+      metalness: 0.45,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.08,
     });
     const cameraPlateau = new THREE.Mesh(cameraPlateauGeo, cameraPlateauMat);
-    cameraPlateau.position.set(-phoneW / 2 + 0.48, phoneH / 2 - 0.52, -phoneD / 2 - 0.055);
+    cameraPlateau.position.set(-phoneW / 2 + 0.50, phoneH / 2 - 0.53, -phoneD / 2 - 0.05);
     phoneGroup.add(cameraPlateau);
 
-    // Triple Sapphire Camera Lenses with Metallic Rings
+    // Multi-Element Sapphire Camera Lenses
     const lensPositions = [
-      [-phoneW / 2 + 0.35, phoneH / 2 - 0.38],
-      [-phoneW / 2 + 0.35, phoneH / 2 - 0.66],
-      [-phoneW / 2 + 0.61, phoneH / 2 - 0.52],
+      [-phoneW / 2 + 0.36, phoneH / 2 - 0.38],
+      [-phoneW / 2 + 0.36, phoneH / 2 - 0.68],
+      [-phoneW / 2 + 0.64, phoneH / 2 - 0.53],
     ];
 
-    const lensRingGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.05, 24);
-    const lensRingMat = new THREE.MeshStandardMaterial({
-      color: 0x64748b,
-      metalness: 0.95,
-      roughness: 0.15,
-    });
+    const outerBezelGeo = new THREE.CylinderGeometry(0.125, 0.13, 0.055, 32);
+    const innerBaffleGeo = new THREE.CylinderGeometry(0.098, 0.098, 0.06, 32);
+    const sensorEyeGeo = new THREE.CylinderGeometry(0.042, 0.042, 0.064, 24);
+    const lensGlassGeo = new THREE.CylinderGeometry(0.094, 0.094, 0.068, 32);
 
-    const lensGlassGeo = new THREE.CylinderGeometry(0.08, 0.08, 0.055, 24);
+    const outerBezelMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.96, roughness: 0.14 });
+    const innerBaffleMat = new THREE.MeshStandardMaterial({ color: 0x090d14, metalness: 0.2, roughness: 0.6 });
+    const sensorEyeMat = new THREE.MeshStandardMaterial({ color: 0x1d4ed8, metalness: 0.9, roughness: 0.1, emissive: 0x0c4a6e, emissiveIntensity: 0.5 });
     const lensGlassMat = new THREE.MeshPhysicalMaterial({
-      color: 0x0284c7,
-      metalness: 0.2,
-      roughness: 0.05,
-      transmission: 0.9,
-      ior: 1.6,
+      color: 0x38bdf8,
+      metalness: 0.05,
+      roughness: 0.03,
+      transmission: 0.92,
+      ior: 1.77,
       clearcoat: 1.0,
     });
 
     lensPositions.forEach(([lx, ly]) => {
-      const ring = new THREE.Mesh(lensRingGeo, lensRingMat);
-      ring.rotation.x = Math.PI / 2;
-      ring.position.set(lx, ly, -phoneD / 2 - 0.085);
-      phoneGroup.add(ring);
+      const bz = new THREE.Mesh(outerBezelGeo, outerBezelMat);
+      bz.rotation.x = Math.PI / 2;
+      bz.position.set(lx, ly, -phoneD / 2 - 0.088);
+      phoneGroup.add(bz);
+
+      const baf = new THREE.Mesh(innerBaffleGeo, innerBaffleMat);
+      baf.rotation.x = Math.PI / 2;
+      baf.position.set(lx, ly, -phoneD / 2 - 0.09);
+      phoneGroup.add(baf);
+
+      const eye = new THREE.Mesh(sensorEyeGeo, sensorEyeMat);
+      eye.rotation.x = Math.PI / 2;
+      eye.position.set(lx, ly, -phoneD / 2 - 0.092);
+      phoneGroup.add(eye);
 
       const glass = new THREE.Mesh(lensGlassGeo, lensGlassMat);
       glass.rotation.x = Math.PI / 2;
-      glass.position.set(lx, ly, -phoneD / 2 - 0.088);
+      glass.position.set(lx, ly, -phoneD / 2 - 0.095);
       phoneGroup.add(glass);
     });
 
-    // Dual-tone LED Flash & LiDAR Sensor
-    const flashGeo = new THREE.CylinderGeometry(0.045, 0.045, 0.04, 16);
-    const flashMat = new THREE.MeshBasicMaterial({ color: 0xfef08a });
-    const flash = new THREE.Mesh(flashGeo, flashMat);
+    // Dual-tone Flash & LiDAR ToF Scanner
+    const flash = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.048, 0.048, 0.04, 24),
+      new THREE.MeshPhysicalMaterial({ color: 0xfef08a, roughness: 0.15, clearcoat: 1.0 })
+    );
     flash.rotation.x = Math.PI / 2;
-    flash.position.set(-phoneW / 2 + 0.61, phoneH / 2 - 0.36, -phoneD / 2 - 0.085);
+    flash.position.set(-phoneW / 2 + 0.64, phoneH / 2 - 0.34, -phoneD / 2 - 0.085);
     phoneGroup.add(flash);
 
-    const lidarGeo = new THREE.CylinderGeometry(0.035, 0.035, 0.04, 16);
-    const lidarMat = new THREE.MeshBasicMaterial({ color: 0x05070a });
-    const lidar = new THREE.Mesh(lidarGeo, lidarMat);
+    const lidar = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.046, 0.046, 0.04, 24),
+      new THREE.MeshStandardMaterial({ color: 0x05070a, roughness: 0.2, metalness: 0.4 })
+    );
     lidar.rotation.x = Math.PI / 2;
-    lidar.position.set(-phoneW / 2 + 0.61, phoneH / 2 - 0.68, -phoneD / 2 - 0.085);
+    lidar.position.set(-phoneW / 2 + 0.64, phoneH / 2 - 0.72, -phoneD / 2 - 0.085);
     phoneGroup.add(lidar);
 
-    // D. Front Screen Display Glass
-    const frontScreenGeo = new THREE.PlaneGeometry(phoneW - 0.08, phoneH - 0.08);
-    const frontScreen = new THREE.Mesh(frontScreenGeo, powered ? screenMat : screenOffMat);
-    frontScreen.position.set(0, 0, phoneD / 2 + 0.026);
+    // D. Rounded Front Display Glass + Dynamic Island
+    const frontScreen = new THREE.Mesh(new THREE.ShapeGeometry(backShape), powered ? screenMat : bezelMat);
+    const uvAttr = frontScreen.geometry.attributes.position;
+    const uvs = [];
+    for (let i = 0; i < uvAttr.count; i++) {
+      const px = uvAttr.getX(i);
+      const py = uvAttr.getY(i);
+      uvs.push((px + bw / 2) / bw, (py + bh / 2) / bh);
+    }
+    frontScreen.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+    frontScreen.position.set(0, 0, phoneD / 2 + 0.027);
     phoneGroup.add(frontScreen);
 
-    // Front Dynamic Island Notch
-    const islandGeo = new THREE.BoxGeometry(0.48, 0.12, 0.02);
-    const islandMesh = new THREE.Mesh(islandGeo, bezelMat);
-    islandMesh.position.set(0, phoneH / 2 - 0.14, phoneD / 2 + 0.028);
+    const islandMesh = new THREE.Mesh(createBeveledBoxGeometry(0.50, 0.13, 0.02, 0.05, 3), bezelMat);
+    islandMesh.position.set(0, phoneH / 2 - 0.16, phoneD / 2 + 0.032);
     phoneGroup.add(islandMesh);
 
-    // Front Selfie Camera Micro-Lens
-    const selfieGeo = new THREE.CircleGeometry(0.022, 16);
-    const selfieMat = new THREE.MeshBasicMaterial({ color: 0x0369a1 });
-    const selfieMesh = new THREE.Mesh(selfieGeo, selfieMat);
-    selfieMesh.position.set(0.14, phoneH / 2 - 0.14, phoneD / 2 + 0.039);
+    const selfieMesh = new THREE.Mesh(
+      new THREE.CircleGeometry(0.024, 20),
+      new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.8, roughness: 0.1 })
+    );
+    selfieMesh.position.set(0.14, phoneH / 2 - 0.16, phoneD / 2 + 0.045);
     phoneGroup.add(selfieMesh);
 
-    // E. Physical Side Buttons (Volume Rocker, Action, Power)
-    const btnMat = new THREE.MeshStandardMaterial({
-      color: 0x475569,
-      metalness: 0.9,
-      roughness: 0.2,
+    // E. Chamfered Side Buttons, Precision Speaker Slots & Machined USB-C Port
+    const btnMat = new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.92, roughness: 0.20 });
+    [
+      [-phoneW / 2 - 0.035, phoneH / 2 - 0.65, 0.14],
+      [-phoneW / 2 - 0.035, phoneH / 2 - 0.95, 0.25],
+      [-phoneW / 2 - 0.035, phoneH / 2 - 1.25, 0.25],
+      [phoneW / 2 + 0.035, phoneH / 2 - 0.95, 0.34],
+    ].forEach(([bx, by, bh2]) => {
+      const btn = new THREE.Mesh(createBeveledBoxGeometry(0.03, bh2, 0.055, 0.01, 2), btnMat);
+      btn.position.set(bx, by, 0);
+      phoneGroup.add(btn);
     });
 
-    // Left: Action button + Volume buttons
-    const actionBtn = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.15, 0.06), btnMat);
-    actionBtn.position.set(-phoneW / 2 - 0.035, phoneH / 2 - 0.65, 0);
-    phoneGroup.add(actionBtn);
+    // USB-C port + speaker perforations
+    const usbcSlot = new THREE.Mesh(createBeveledBoxGeometry(0.24, 0.05, 0.06, 0.018, 2), bezelMat);
+    usbcSlot.position.set(0, -phoneH / 2 - 0.024, 0);
+    phoneGroup.add(usbcSlot);
 
-    const volUpBtn = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.24, 0.06), btnMat);
-    volUpBtn.position.set(-phoneW / 2 - 0.035, phoneH / 2 - 0.95, 0);
-    phoneGroup.add(volUpBtn);
+    const holeGeo = new THREE.CylinderGeometry(0.013, 0.013, 0.04, 12);
+    [-0.45, -0.38, -0.31, -0.24, 0.24, 0.31, 0.38, 0.45].forEach((hx) => {
+      const hole = new THREE.Mesh(holeGeo, bezelMat);
+      hole.position.set(hx, -phoneH / 2 - 0.024, 0);
+      phoneGroup.add(hole);
+    });
 
-    const volDownBtn = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.24, 0.06), btnMat);
-    volDownBtn.position.set(-phoneW / 2 - 0.035, phoneH / 2 - 1.25, 0);
-    phoneGroup.add(volDownBtn);
-
-    // Right: Power lock button
-    const pwrBtn = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.32, 0.06), btnMat);
-    pwrBtn.position.set(phoneW / 2 + 0.035, phoneH / 2 - 0.95, 0);
-    phoneGroup.add(pwrBtn);
-
-    // Bottom: USB-C connector port & speaker acoustic slots
-    const usbcMesh = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.05, 0.06), bezelMat);
-    usbcMesh.position.set(0, -phoneH / 2 - 0.025, 0);
-    phoneGroup.add(usbcMesh);
-
-    // 4. Interactive Orbit Controls & Angle Presets
+    // 4. Orbit Controls & Presets
     let isDragging = false;
     let prevMouse = { x: 0, y: 0 };
-    let targetRotation = { x: 0, y: 0 };
+    let targetRotation = { x: 0.16, y: 0.48 };
 
     const setPresetAngle = (ang) => {
       setViewAngle(ang);
@@ -344,11 +426,11 @@ export default function Smartphone3DScene({
         targetRotation.x = 0;
         targetRotation.y = 0;
       } else if (ang === 'back') {
-        targetRotation.x = 0;
+        targetRotation.x = 0.05;
         targetRotation.y = Math.PI;
-      } else if (ang === 'iso') {
-        targetRotation.x = 0.25;
-        targetRotation.y = 0.65;
+      } else {
+        targetRotation.x = 0.18;
+        targetRotation.y = 0.52;
       }
     };
 
@@ -356,47 +438,47 @@ export default function Smartphone3DScene({
       isDragging = true;
       prevMouse = { x: e.clientX, y: e.clientY };
     };
-
     const onPointerMove = (e) => {
       if (!isDragging) return;
       const dx = (e.clientX - prevMouse.x) * 0.008;
       const dy = (e.clientY - prevMouse.y) * 0.008;
       targetRotation.y += dx;
-      targetRotation.x = Math.max(-0.8, Math.min(0.8, targetRotation.x + dy));
+      targetRotation.x = Math.max(-0.9, Math.min(0.9, targetRotation.x + dy));
       prevMouse = { x: e.clientX, y: e.clientY };
     };
-
-    const onPointerUp = () => {
-      isDragging = false;
-    };
+    const onPointerUp = () => { isDragging = false; };
 
     container.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
 
-    // 5. Animation Loop
     let animId;
+    let frameIdx = 0;
     const animate = () => {
       animId = requestAnimationFrame(animate);
-
-      // Smooth interpolation to target rotation
+      frameIdx++;
       phoneGroup.rotation.y += (targetRotation.y - phoneGroup.rotation.y) * 0.1;
       phoneGroup.rotation.x += (targetRotation.x - phoneGroup.rotation.x) * 0.1;
-
-      // Subtle float animation
-      const t = Date.now() * 0.0015;
+      const t = Date.now() * 0.0016;
       phoneGroup.position.y = Math.sin(t) * 0.04;
+
+      if (saveAnimStage > 0 && frameIdx % 4 === 0) {
+        drawScreen(saveAnimStage, t);
+        screenTexture.needsUpdate = true;
+      }
 
       renderer.render(scene, camera);
     };
-
     animate();
 
     const resizeObserver = new ResizeObserver(() => {
       if (!container) return;
-      camera.aspect = container.clientWidth / container.clientHeight;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setSize(w, h);
     });
     resizeObserver.observe(container);
 
@@ -408,37 +490,41 @@ export default function Smartphone3DScene({
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       resizeObserver.disconnect();
+      disposeEnv();
       if (renderer.domElement && renderer.domElement.parentNode) {
         renderer.domElement.parentNode.removeChild(renderer.domElement);
       }
       renderer.dispose();
     };
-  }, [powered, activePhoto, activeTab]);
+  }, [powered, activePhoto, activeTab, saveAnimStage]);
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%', minHeight: '580px' }}>
-      <div ref={containerRef} style={{ width: '100%', height: '100%', minHeight: '580px' }} />
+    <div
+      ref={outerWrapperRef}
+      style={
+        isMaximized
+          ? { position: 'fixed', inset: 0, width: '100vw', height: '100vh', zIndex: 9999, background: '#FFFFFF' }
+          : { position: 'relative', width: '100%', height: '100%', minHeight: '580px', background: '#FFFFFF' }
+      }
+    >
+      <div ref={containerRef} style={{ width: '100%', height: '100%', minHeight: isMaximized ? '100vh' : '580px', cursor: 'grab' }} />
 
-      {/* Floating 3D Angle Switcher */}
+      {/* Angle Switcher */}
       <div
         style={{
           position: 'absolute',
           top: '12px',
           left: '12px',
           display: 'flex',
-          gap: '6px',
-          background: 'rgba(255, 255, 255, 0.92)',
-          backdropFilter: 'blur(6px)',
+          gap: '4px',
+          background: 'rgba(255, 255, 255, 0.95)',
           padding: '4px 8px',
           borderRadius: '8px',
-          border: '1px solid var(--border-light)',
-          boxShadow: 'var(--shadow-sm)',
+          border: '1px solid #CBD5E1',
+          boxShadow: '0 2px 8px rgba(0,0,0,0.06)',
           zIndex: 10,
         }}
       >
-        <span style={{ fontSize: '10px', fontWeight: 700, color: 'var(--text-secondary)', alignSelf: 'center' }}>
-          3D HARDWARE:
-        </span>
         <button
           onClick={() => containerRef.current?._setPreset?.('front')}
           className={`qml-btn ${viewAngle === 'front' ? 'qml-btn-primary' : 'qml-btn-secondary'}`}
@@ -462,7 +548,29 @@ export default function Smartphone3DScene({
         </button>
       </div>
 
-      {/* 3D Drag Tip */}
+      {/* Maximize Button */}
+      <button
+        onClick={toggleMaximize}
+        style={{
+          position: 'absolute',
+          top: '12px',
+          right: '12px',
+          zIndex: 25,
+          background: isMaximized ? '#000000' : '#FFFFFF',
+          color: isMaximized ? '#FFFFFF' : '#000000',
+          border: '1.5px solid #000000',
+          borderRadius: '6px',
+          padding: '5px 10px',
+          fontSize: '10px',
+          fontWeight: 800,
+          fontFamily: 'var(--font-mono)',
+          cursor: 'pointer',
+        }}
+      >
+        {isMaximized ? '✕ EXIT FULL SCREEN' : '⛶ MAXIMIZE'}
+      </button>
+
+      {/* Drag Tip */}
       <div
         style={{
           position: 'absolute',
@@ -470,17 +578,18 @@ export default function Smartphone3DScene({
           left: '50%',
           transform: 'translateX(-50%)',
           fontSize: '11px',
-          color: 'var(--text-secondary)',
-          background: 'rgba(255, 255, 255, 0.92)',
+          color: '#000000',
+          fontWeight: 600,
+          background: 'rgba(255, 255, 255, 0.94)',
           padding: '4px 12px',
           borderRadius: '14px',
-          border: '1px solid var(--border-light)',
+          border: '1px solid #CBD5E1',
           pointerEvents: 'none',
           whiteSpace: 'nowrap',
           zIndex: 10,
         }}
       >
-        Drag to inspect 360° titanium chassis, sapphire lenses & OLED glass
+        Drag to inspect 360° titanium frame, optical camera island & OLED display
       </div>
     </div>
   );

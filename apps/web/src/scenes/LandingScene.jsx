@@ -1,379 +1,441 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import {
+  setupStudioEnvironment,
+  createBeveledBoxGeometry,
+  createBrushedMetalTextures,
+  createGlowSpriteTexture,
+} from '../core/threeStudio.js';
 
 export default function LandingScene({ onInspectPart }) {
+  const outerWrapperRef = useRef(null);
   const containerRef = useRef(null);
   const [activeHotspot, setActiveHotspot] = useState(null);
+  const [isMaximized, setIsMaximized] = useState(false);
+
+  const toggleMaximize = async () => {
+    const el = outerWrapperRef.current;
+    if (!isMaximized) {
+      setIsMaximized(true);
+      if (el?.requestFullscreen) {
+        try { await el.requestFullscreen(); } catch {}
+      }
+    } else {
+      setIsMaximized(false);
+      if (document.fullscreenElement) {
+        try { await document.exitFullscreen(); } catch {}
+      }
+    }
+  };
+
+  useEffect(() => {
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && isMaximized) setIsMaximized(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isMaximized]);
 
   useEffect(() => {
     const container = containerRef.current;
     if (!container) return;
 
-    // 1. Scene & Camera Setup
+    // 1. Clean White Studio Scene & Camera
     const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xffffff);
+
     const camera = new THREE.PerspectiveCamera(
-      42,
+      38,
       container.clientWidth / container.clientHeight,
       0.1,
       100
     );
-    camera.position.set(0, 3.8, 6.2);
+    camera.position.set(0, 3.6, 5.9);
     camera.lookAt(0, 0, 0);
 
-    // 2. Renderer
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.15;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     container.appendChild(renderer.domElement);
 
-    // 3. Lighting
-    const ambient = new THREE.AmbientLight(0x0e1b2e, 1.8);
+    const disposeEnv = setupStudioEnvironment(scene, renderer, 0.90);
+    const metalTex = createBrushedMetalTextures();
+    const glowTex = createGlowSpriteTexture('#ffffff', '#0284c7', 'rgba(2, 132, 199, 0)');
+
+    // 2. Studio Lighting
+    const ambient = new THREE.AmbientLight(0xffffff, 0.9);
     scene.add(ambient);
 
-    const cyanKey = new THREE.DirectionalLight(0x00f0ff, 3.5);
-    cyanKey.position.set(5, 7, 4);
-    scene.add(cyanKey);
+    const keyLight = new THREE.DirectionalLight(0xffffff, 2.4);
+    keyLight.position.set(6, 10, 6);
+    keyLight.castShadow = true;
+    keyLight.shadow.mapSize.width = 1024;
+    keyLight.shadow.mapSize.height = 1024;
+    scene.add(keyLight);
 
-    const violetRim = new THREE.DirectionalLight(0x8b5cf6, 3.0);
-    violetRim.position.set(-6, -3, -4);
-    scene.add(violetRim);
+    const rimLight = new THREE.DirectionalLight(0x93c5fd, 1.5);
+    rimLight.position.set(-6, 4, -5);
+    scene.add(rimLight);
 
-    const goldAccent = new THREE.PointLight(0xffd700, 15, 8);
-    goldAccent.position.set(0, 1.8, 0);
-    scene.add(goldAccent);
+    // Subtle ground grid + radial shadow
+    const gridHelper = new THREE.GridHelper(12, 24, 0xcbd5e1, 0xf1f5f9);
+    gridHelper.position.y = -0.82;
+    scene.add(gridHelper);
 
-    // 4. Chip Group
+    const shCanvas = document.createElement('canvas');
+    shCanvas.width = 256;
+    shCanvas.height = 256;
+    const shCtx = shCanvas.getContext('2d');
+    const shGrad = shCtx.createRadialGradient(128, 128, 10, 128, 128, 120);
+    shGrad.addColorStop(0, 'rgba(15, 23, 42, 0.22)');
+    shGrad.addColorStop(0.7, 'rgba(15, 23, 42, 0.05)');
+    shGrad.addColorStop(1, 'rgba(15, 23, 42, 0)');
+    shCtx.fillStyle = shGrad;
+    shCtx.fillRect(0, 0, 256, 256);
+    const floorShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.5, 6.5),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shCanvas), transparent: true, depthWrite: false })
+    );
+    floorShadow.rotation.x = -Math.PI / 2;
+    floorShadow.position.y = -0.80;
+    scene.add(floorShadow);
+
+    // 3. Detailed FBGA NAND Chip Assembly
     const chipGroup = new THREE.Group();
     scene.add(chipGroup);
 
-    // Materials
+    // Chamfered PCB Laminate with Copper Trace Routing Texture
+    const pcbCanvas = document.createElement('canvas');
+    pcbCanvas.width = 512;
+    pcbCanvas.height = 512;
+    const pCtx = pcbCanvas.getContext('2d');
+    pCtx.fillStyle = '#064e3b';
+    pCtx.fillRect(0, 0, 512, 512);
+    pCtx.strokeStyle = '#059669';
+    pCtx.lineWidth = 2;
+    for (let k = 24; k < 512; k += 16) {
+      pCtx.beginPath();
+      pCtx.moveTo(k, 24);
+      pCtx.lineTo(k, 488);
+      pCtx.stroke();
+      pCtx.beginPath();
+      pCtx.moveTo(24, k);
+      pCtx.lineTo(488, k);
+      pCtx.stroke();
+    }
+    // Gold bond finger ring
+    pCtx.strokeStyle = '#fbbf24';
+    pCtx.lineWidth = 5;
+    pCtx.strokeRect(72, 72, 368, 368);
+
     const substrateMat = new THREE.MeshStandardMaterial({
-      color: 0x0c2522, // Deep matte emerald/cyan solder mask
-      roughness: 0.35,
-      metalness: 0.2,
+      map: new THREE.CanvasTexture(pcbCanvas),
+      roughness: 0.34,
+      metalness: 0.25,
     });
 
-    const dieMat = new THREE.MeshPhysicalMaterial({
-      color: 0x111c2a,
-      metalness: 0.85,
-      roughness: 0.12,
-      clearcoat: 0.9,
-      clearcoatRoughness: 0.1,
-      reflectivity: 0.95,
-      emissive: 0x071524,
-      emissiveIntensity: 0.4,
-    });
-
-    const goldWireMat = new THREE.MeshStandardMaterial({
-      color: 0xffd043,
-      metalness: 0.95,
-      roughness: 0.25,
-      emissive: 0x553d00,
-      emissiveIntensity: 0.2,
-    });
-
-    const solderBallMat = new THREE.MeshStandardMaterial({
-      color: 0x94a3b8,
-      metalness: 0.9,
-      roughness: 0.2,
-    });
-
-    const labelMat = new THREE.MeshBasicMaterial({
-      color: 0x38bdf8,
-      transparent: true,
-      opacity: 0.85,
-    });
-
-    // Substrate PCB (Package Board)
-    const subGeo = new THREE.BoxGeometry(4.2, 0.25, 4.2);
-    const substrateMesh = new THREE.Mesh(subGeo, substrateMat);
-    substrateMesh.position.y = -0.125;
-    substrateMesh.userData = { id: 'substrate', name: 'BGA Package Substrate', desc: 'Multi-layer organic laminate routing high-density UFS signals and power distribution networks.' };
+    const substrateMesh = new THREE.Mesh(createBeveledBoxGeometry(4.3, 0.24, 4.3, 0.05, 3), substrateMat);
+    substrateMesh.position.y = -0.12;
+    substrateMesh.castShadow = true;
+    substrateMesh.receiveShadow = true;
+    substrateMesh.userData = { id: 'substrate', name: 'FBGA Organic Package Substrate', desc: 'Multi-layer BT laminate routing high-density UFS 4.0 differential M-PHY traces and power delivery networks.' };
     chipGroup.add(substrateMesh);
 
-    // Substrate Gold Trace Ring
-    const ringGeo = new THREE.RingGeometry(1.6, 1.9, 32);
-    const ringMat = new THREE.MeshStandardMaterial({ color: 0xecb43c, metalness: 0.9, roughness: 0.3, side: THREE.DoubleSide });
-    const traceRing = new THREE.Mesh(ringGeo, ringMat);
-    traceRing.rotation.x = -Math.PI / 2;
-    traceRing.position.y = 0.002;
-    chipGroup.add(traceRing);
+    // Die-Attach Epoxy Fillet Skirt
+    const epoxyMesh = new THREE.Mesh(
+      createBeveledBoxGeometry(2.65, 0.06, 2.65, 0.03, 2),
+      new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.55, metalness: 0.1 })
+    );
+    epoxyMesh.position.y = 0.025;
+    chipGroup.add(epoxyMesh);
 
-    // Silicon Die (The NAND flash memory stack)
-    const dieGeo = new THREE.BoxGeometry(2.4, 0.18, 2.4);
-    const dieMesh = new THREE.Mesh(dieGeo, dieMat);
-    dieMesh.position.y = 0.09;
-    dieMesh.userData = { id: 'die', name: '3D NAND Silicon Die', desc: 'High-density monolithic silicon die housing billions of vertical floating-gate / charge-trap memory cells.' };
+    // Detailed Lithography Silicon Die
+    const dieCanvas = document.createElement('canvas');
+    dieCanvas.width = 512;
+    dieCanvas.height = 512;
+    const dCtx = dieCanvas.getContext('2d');
+    dCtx.fillStyle = '#0f172a';
+    dCtx.fillRect(0, 0, 512, 512);
+
+    // 4 Memory Plane Sub-Arrays with fine bitline/wordline lithography striations
+    const planes = [[38, 38], [268, 38], [38, 268], [268, 268]];
+    planes.forEach(([px, py]) => {
+      dCtx.fillStyle = '#1e293b';
+      dCtx.fillRect(px, py, 206, 206);
+      dCtx.strokeStyle = '#38bdf8';
+      dCtx.lineWidth = 1.5;
+      dCtx.strokeRect(px, py, 206, 206);
+      dCtx.strokeStyle = 'rgba(56, 189, 248, 0.25)';
+      dCtx.lineWidth = 1;
+      for (let g = 12; g < 206; g += 12) {
+        dCtx.beginPath();
+        dCtx.moveTo(px + g, py);
+        dCtx.lineTo(px + g, py + 206);
+        dCtx.stroke();
+      }
+    });
+
+    // Center row/column decoder + charge pump strip
+    dCtx.fillStyle = 'rgba(15, 23, 42, 0.92)';
+    dCtx.fillRect(100, 210, 312, 92);
+    dCtx.strokeStyle = '#f59e0b';
+    dCtx.strokeRect(100, 210, 312, 92);
+    dCtx.fillStyle = '#ffffff';
+    dCtx.font = 'bold 22px "JetBrains Mono", monospace';
+    dCtx.textAlign = 'center';
+    dCtx.fillText('QUANTUM MEMORY DIE', 256, 248);
+    dCtx.font = '600 15px "JetBrains Mono", monospace';
+    dCtx.fillStyle = '#7dd3fc';
+    dCtx.fillText('9.0 nm SiO₂ · 18V ISPP ARRAY', 256, 278);
+
+    const dieMat = new THREE.MeshPhysicalMaterial({
+      map: new THREE.CanvasTexture(dieCanvas),
+      metalness: 0.78,
+      roughness: 0.14,
+      clearcoat: 0.95,
+      clearcoatRoughness: 0.08,
+    });
+    const dieMesh = new THREE.Mesh(createBeveledBoxGeometry(2.45, 0.18, 2.45, 0.025, 3), dieMat);
+    dieMesh.position.y = 0.12;
+    dieMesh.castShadow = true;
+    dieMesh.userData = { id: 'die', name: '3D NAND Monolithic Silicon Die', desc: 'Monolithic semiconductor wafer die housing 4 memory planes, Dickson charge pumps, and billions of floating-gate cells.' };
     chipGroup.add(dieMesh);
 
-    // Laser Engraving Canvas Texture on Silicon Die
-    const canvas = document.createElement('canvas');
-    canvas.width = 512;
-    canvas.height = 512;
-    const ctx = canvas.getContext('2d');
-    ctx.fillStyle = '#111c2a';
-    ctx.fillRect(0, 0, 512, 512);
+    // 8 SMT Ceramic MLCC Decoupling Capacitors on Substrate
+    const mlccBodyMat = new THREE.MeshStandardMaterial({ color: 0xd6b88d, roughness: 0.38, metalness: 0.1 });
+    const mlccCapMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.20, metalness: 0.92 });
+    [
+      [-1.7, 0.04, -0.7], [-1.7, 0.04, 0.7],
+      [1.7, 0.04, -0.7], [1.7, 0.04, 0.7],
+      [-0.7, 0.04, 1.7], [0.7, 0.04, 1.7],
+    ].forEach(([cx, cy, cz]) => {
+      const cap = new THREE.Mesh(createBeveledBoxGeometry(0.16, 0.08, 0.10, 0.012, 2), mlccBodyMat);
+      cap.position.set(cx, cy, cz);
+      chipGroup.add(cap);
+      [-0.08, 0.08].forEach((tx) => {
+        const term = new THREE.Mesh(createBeveledBoxGeometry(0.035, 0.084, 0.105, 0.008, 2), mlccCapMat);
+        term.position.set(cx + tx, cy, cz);
+        chipGroup.add(term);
+      });
+    });
 
-    // Grid lines for memory bank representation
-    ctx.strokeStyle = '#1d354d';
-    ctx.lineWidth = 2;
-    for (let i = 40; i < 512; i += 40) {
-      ctx.beginPath();
-      ctx.moveTo(i, 40);
-      ctx.lineTo(i, 472);
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(40, i);
-      ctx.lineTo(472, i);
-      ctx.stroke();
-    }
-
-    // Laser Text
-    ctx.fillStyle = '#38bdf8';
-    ctx.font = 'bold 26px "JetBrains Mono", monospace';
-    ctx.textAlign = 'center';
-    ctx.fillText('QUANTUM MEMORY', 256, 210);
-    ctx.font = '500 18px "JetBrains Mono", monospace';
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText('QML-2026-NAND 128L', 256, 245);
-    ctx.fillText('TUNNEL OXIDE: 9.0 nm', 256, 275);
-    ctx.fillStyle = '#00f0ff';
-    ctx.fillText('● 10¹⁴ ELECTRONS / WR', 256, 310);
-
-    const dieTexture = new THREE.CanvasTexture(canvas);
-    dieMat.map = dieTexture;
-    dieMat.needsUpdate = true;
-
-    // Gold Bond Wires (Quadratic Beziers)
+    // 40 Catenary Gold Wire Bonds (25 µm Au)
+    const goldWireMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      metalness: 0.96,
+      roughness: 0.18,
+      bumpMap: metalTex.bumpMap,
+      bumpScale: 0.003,
+    });
     const bondWires = [];
-    const wireSegments = 24;
-    const perimeterCount = 10;
-    
-    // Create wires around the four perimeter edges
     for (let side = 0; side < 4; side++) {
       const angle = (side * Math.PI) / 2;
-      for (let i = 0; i < perimeterCount; i++) {
-        const t = (i / (perimeterCount - 1) - 0.5) * 1.8;
-        let pStart = new THREE.Vector3(t, 0.18, 1.15); // On die pad
-        let pEnd = new THREE.Vector3(t * 1.6, 0.01, 1.85); // On substrate ring
-        
-        // Rotate around Y for the 4 sides
-        pStart.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
-        pEnd.applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
-        
+      for (let i = 0; i < 10; i++) {
+        const t = (i / 9 - 0.5) * 1.85;
+        const pStart = new THREE.Vector3(t, 0.21, 1.16).applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
+        const pEnd = new THREE.Vector3(t * 1.48, 0.008, 1.56).applyAxisAngle(new THREE.Vector3(0, 1, 0), angle);
         const pMid = new THREE.Vector3().addVectors(pStart, pEnd).multiplyScalar(0.5);
-        pMid.y += 0.35; // Wire loop height
-
+        pMid.y += 0.34;
         const curve = new THREE.QuadraticBezierCurve3(pStart, pMid, pEnd);
-        const tubeGeo = new THREE.TubeGeometry(curve, wireSegments, 0.014, 6, false);
-        const wireMesh = new THREE.Mesh(tubeGeo, goldWireMat);
-        wireMesh.userData = { id: 'wires', name: 'Gold Wire Bonds (25 µm)', desc: 'Carries high-voltage ISPP programming pulses (up to 24V) from the controller to the memory array word lines.' };
+        const wireMesh = new THREE.Mesh(new THREE.TubeGeometry(curve, 20, 0.013, 8, false), goldWireMat);
+        wireMesh.userData = { id: 'wires', name: '25 µm Gold Wire Bonds', desc: 'Catenary wire-bond interconnects carrying high-voltage ISPP programming pulses and serialized UFS data to the die.' };
         chipGroup.add(wireMesh);
         bondWires.push(wireMesh);
       }
     }
 
-    // BGA Solder Balls underneath
-    const ballGeo = new THREE.SphereGeometry(0.08, 10, 10);
+    // Shiny SnAgCu BGA Solder Ball Matrix underneath
+    const ballGeo = new THREE.SphereGeometry(0.085, 16, 16);
+    const solderBallMat = new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.95, roughness: 0.14 });
     for (let x = -1.8; x <= 1.8; x += 0.45) {
       for (let z = -1.8; z <= 1.8; z += 0.45) {
-        if (Math.abs(x) < 0.6 && Math.abs(z) < 0.6) continue; // Thermal relief center
+        if (Math.abs(x) < 0.55 && Math.abs(z) < 0.55) continue;
         const ball = new THREE.Mesh(ballGeo, solderBallMat);
-        ball.position.set(x, -0.29, z);
+        ball.position.set(x, -0.30, z);
         chipGroup.add(ball);
       }
     }
 
-    // Coordinate Grid Floor
-    const gridHelper = new THREE.GridHelper(14, 28, 0x00f0ff, 0x142033);
-    gridHelper.position.y = -1.2;
-    scene.add(gridHelper);
-
-    // Subtle Particle Dust (Quantum Fluctuations)
-    const particleCount = 180;
-    const pGeo = new THREE.BufferGeometry();
-    const pPos = new Float32Array(particleCount * 3);
-    for (let i = 0; i < particleCount * 3; i += 3) {
-      pPos[i] = (Math.random() - 0.5) * 12;
-      pPos[i + 1] = Math.random() * 5 - 1;
-      pPos[i + 2] = (Math.random() - 0.5) * 12;
+    // Subtle Electron Activity Sprites hovering near Die Array
+    const activitySprites = [];
+    for (let i = 0; i < 18; i++) {
+      const sp = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: glowTex, transparent: true, opacity: 0.55, depthWrite: false })
+      );
+      sp.scale.set(0.14, 0.14, 0.14);
+      sp.position.set((Math.random() - 0.5) * 2.1, 0.25 + Math.random() * 0.25, (Math.random() - 0.5) * 2.1);
+      sp.userData = { phase: Math.random() * Math.PI * 2, baseY: sp.position.y };
+      chipGroup.add(sp);
+      activitySprites.push(sp);
     }
-    pGeo.setAttribute('position', new THREE.BufferAttribute(pPos, 3));
-    const pMat = new THREE.PointsMaterial({
-      color: 0x38bdf8,
-      size: 0.045,
-      transparent: true,
-      opacity: 0.6,
-      blending: THREE.AdditiveBlending,
-    });
-    const particles = new THREE.Points(pGeo, pMat);
-    scene.add(particles);
 
-    // 5. Interaction (Pointer & Raycaster)
+    // 4. Interactive Orbit & Raycasting
     const raycaster = new THREE.Raycaster();
     const mouse = new THREE.Vector2();
     let isDragging = false;
     let prevMouseX = 0;
     let prevMouseY = 0;
-    let rotX = 0.35;
+    let rotX = 0.28;
     let rotY = 0.6;
-    let targetRotX = 0.35;
+    let targetRotX = 0.28;
     let targetRotY = 0.6;
 
     const handlePointerDown = (e) => {
       isDragging = true;
       prevMouseX = e.clientX;
       prevMouseY = e.clientY;
-
       const rect = renderer.domElement.getBoundingClientRect();
       mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
       mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(mouse, camera);
-
-      const inspectableObjects = [dieMesh, substrateMesh, ...bondWires];
-      const hits = raycaster.intersectObjects(inspectableObjects);
+      const hits = raycaster.intersectObjects([dieMesh, substrateMesh, ...bondWires]);
       if (hits.length > 0) {
         const hitData = hits[0].object.userData;
         setActiveHotspot(hitData);
         onInspectPart?.(hitData);
       }
     };
-
     const handlePointerMove = (e) => {
-      if (isDragging) {
-        const deltaX = e.clientX - prevMouseX;
-        const deltaY = e.clientY - prevMouseY;
-        targetRotY += deltaX * 0.007;
-        targetRotX = Math.max(-0.2, Math.min(1.1, targetRotX + deltaY * 0.007));
-        prevMouseX = e.clientX;
-        prevMouseY = e.clientY;
-      }
+      if (!isDragging) return;
+      targetRotY += (e.clientX - prevMouseX) * 0.007;
+      targetRotX = Math.max(-0.2, Math.min(1.05, targetRotX + (e.clientY - prevMouseY) * 0.007));
+      prevMouseX = e.clientX;
+      prevMouseY = e.clientY;
     };
-
-    const handlePointerUp = () => {
-      isDragging = false;
-    };
+    const handlePointerUp = () => { isDragging = false; };
 
     const dom = renderer.domElement;
     dom.addEventListener('pointerdown', handlePointerDown);
     window.addEventListener('pointermove', handlePointerMove);
     window.addEventListener('pointerup', handlePointerUp);
 
-    // 6. Animation Loop
     let animId;
-    let clock = new THREE.Clock();
-
+    const clock = new THREE.Clock();
     const animate = () => {
       animId = requestAnimationFrame(animate);
       const delta = clock.getDelta();
       const time = clock.getElapsedTime();
-
-      // Idle auto-rotation when not dragging
-      if (!isDragging) {
-        targetRotY += delta * 0.25;
-      }
-
-      // Smooth interpolation (damping)
+      if (!isDragging) targetRotY += delta * 0.22;
       rotX += (targetRotX - rotX) * 0.08;
       rotY += (targetRotY - rotY) * 0.08;
-
       chipGroup.rotation.x = rotX;
       chipGroup.rotation.y = rotY;
+      chipGroup.position.y = Math.sin(time * 1.4) * 0.06;
 
-      // Gentle floating levitation
-      chipGroup.position.y = Math.sin(time * 1.5) * 0.08;
-
-      // Pulse gold light
-      goldAccent.intensity = 12 + Math.sin(time * 3) * 4;
-
-      // Slowly rotate background particles
-      particles.rotation.y = time * 0.02;
+      activitySprites.forEach((sp) => {
+        sp.position.y = sp.userData.baseY + Math.sin(time * 2.2 + sp.userData.phase) * 0.04;
+      });
 
       renderer.render(scene, camera);
     };
-
     animate();
 
-    // 7. Resize Observer
     const ro = new ResizeObserver(() => {
       if (!container) return;
-      camera.aspect = container.clientWidth / container.clientHeight;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(container.clientWidth, container.clientHeight);
+      renderer.setSize(w, h);
     });
     ro.observe(container);
 
-    // 8. Cleanup
     return () => {
       cancelAnimationFrame(animId);
       ro.disconnect();
       dom.removeEventListener('pointerdown', handlePointerDown);
       window.removeEventListener('pointermove', handlePointerMove);
       window.removeEventListener('pointerup', handlePointerUp);
-
-      // Recursive disposal
-      scene.traverse((obj) => {
-        if (obj.geometry) obj.geometry.dispose();
-        if (obj.material) {
-          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
-          else obj.material.dispose();
-        }
-      });
+      disposeEnv();
       renderer.dispose();
       if (dom.parentNode) dom.parentNode.removeChild(dom);
     };
   }, [onInspectPart]);
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+    <div
+      ref={outerWrapperRef}
+      style={
+        isMaximized
+          ? { position: 'fixed', inset: 0, width: '100vw', height: '100vh', zIndex: 9999, background: '#FFFFFF' }
+          : { position: 'relative', width: '100%', height: '100%', background: '#FFFFFF' }
+      }
+    >
       <div ref={containerRef} style={{ width: '100%', height: '100%', cursor: 'grab' }} />
+
+      <button
+        onClick={toggleMaximize}
+        style={{
+          position: 'absolute',
+          top: '12px',
+          right: '12px',
+          zIndex: 25,
+          background: isMaximized ? '#000000' : '#FFFFFF',
+          color: isMaximized ? '#FFFFFF' : '#000000',
+          border: '1.5px solid #000000',
+          borderRadius: '6px',
+          padding: '4px 10px',
+          fontSize: '10px',
+          fontWeight: 800,
+          fontFamily: 'var(--font-mono)',
+          cursor: 'pointer',
+        }}
+      >
+        {isMaximized ? '✕ EXIT FULL SCREEN' : '⛶ MAXIMIZE'}
+      </button>
+
       <div style={{
         position: 'absolute',
-        bottom: '16px',
-        left: '20px',
+        bottom: '12px',
+        left: '16px',
         pointerEvents: 'none',
         display: 'flex',
         alignItems: 'center',
         gap: '8px',
-        background: 'rgba(5, 8, 15, 0.75)',
-        padding: '6px 12px',
+        background: 'rgba(255, 255, 255, 0.94)',
+        padding: '5px 11px',
         borderRadius: '6px',
-        border: '1px solid rgba(56, 189, 248, 0.2)',
-        fontSize: '11px',
+        border: '1px solid #CBD5E1',
+        fontSize: '10px',
         fontFamily: 'var(--font-mono)',
-        color: 'var(--cyan-300)'
+        color: '#000000',
+        fontWeight: 600,
       }}>
         <span className="status-dot cyan pulse" />
-        <span>3D PACKAGE MODEL · DRAG TO ROTATE · CLICK DIE OR WIRES TO INSPECT</span>
+        <span>3D FBGA NAND CHIP · DRAG TO ROTATE · CLICK DIE OR WIRE BONDS</span>
       </div>
+
       {activeHotspot && (
         <div style={{
           position: 'absolute',
-          top: '20px',
-          right: '20px',
-          maxWidth: '320px',
-          background: 'rgba(14, 22, 39, 0.92)',
-          backdropFilter: 'blur(12px)',
-          border: '1px solid var(--border-bright)',
+          top: '48px',
+          right: '12px',
+          maxWidth: '300px',
+          background: 'rgba(255, 255, 255, 0.96)',
+          backdropFilter: 'blur(8px)',
+          border: '1.5px solid #000000',
           borderRadius: '10px',
-          padding: '14px 18px',
-          boxShadow: 'var(--shadow-cyan)',
-          zIndex: 10
+          padding: '12px 16px',
+          boxShadow: '0 8px 24px rgba(0, 0, 0, 0.12)',
+          zIndex: 20,
         }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '6px' }}>
-            <span style={{ fontSize: '10px', fontFamily: 'var(--font-mono)', color: 'var(--cyan-400)', textTransform: 'uppercase' }}>COMPONENT INSPECTION</span>
+            <span style={{ fontSize: '9px', fontFamily: 'var(--font-mono)', color: '#0369A1', fontWeight: 700, textTransform: 'uppercase' }}>COMPONENT INSPECTION</span>
             <button
               onClick={() => setActiveHotspot(null)}
-              style={{ background: 'none', border: 'none', color: '#94a3b8', cursor: 'pointer', fontSize: '14px', padding: '0 4px' }}
+              style={{ background: 'none', border: 'none', color: '#000000', cursor: 'pointer', fontSize: '14px', padding: '0 4px' }}
             >
               ✕
             </button>
           </div>
-          <h4 style={{ margin: '0 0 6px 0', fontSize: '15px', color: '#fff' }}>{activeHotspot.name}</h4>
-          <p style={{ margin: '0', fontSize: '12px', color: '#cbd5e1', lineHeight: '1.5' }}>{activeHotspot.desc}</p>
+          <h4 style={{ margin: '0 0 4px 0', fontSize: '14px', color: '#000000' }}>{activeHotspot.name}</h4>
+          <p style={{ margin: '0', fontSize: '12px', color: '#111827', lineHeight: '1.45' }}>{activeHotspot.desc}</p>
         </div>
       )}
     </div>

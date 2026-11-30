@@ -44,17 +44,17 @@ export default function ComparisonView({ onOpenTunnelLab }) {
 
   return (
     <div style={{ maxWidth: '1440px', margin: '0 auto', padding: '24px 20px 80px' }}>
-      
+
       {/* Header */}
       <div style={{ marginBottom: '20px' }}>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
           <span className="qml-badge qml-badge-violet">MODULE 07 · ARCHITECTURE COMPARISON</span>
           <span className="qml-badge qml-badge-cyan">FLOATING GATE VS 3D CHARGE-TRAP NITRIDE</span>
         </div>
-        <h1 style={{ fontSize: '28px', fontWeight: 800, color: '#fff', margin: '0 0 6px 0' }}>
+        <h1 style={{ fontSize: '28px', fontWeight: 800, color: '#000000', margin: '0 0 6px 0' }}>
           Semiconductor Memory Architectures
         </h1>
-        <p style={{ color: 'var(--text-muted)', fontSize: '13px', margin: 0, maxWidth: '780px' }}>
+        <p style={{ color: '#334155', fontSize: '13px', margin: 0, maxWidth: '780px' }}>
           Where charge lives fundamentally dictates memory scalability and reliability. Compare the classic planar
           conductive Floating-Gate architecture with modern 3D vertical Charge-Trap Nitride (CTN) structures.
         </p>
@@ -69,9 +69,9 @@ export default function ComparisonView({ onOpenTunnelLab }) {
           }}
           className="qml-btn"
           style={{
-            background: activeArchId === 'floating' ? 'var(--cyan-500)' : 'var(--bg-elevated)',
-            color: activeArchId === 'floating' ? '#041017' : 'var(--text-muted)',
-            borderColor: activeArchId === 'floating' ? 'var(--cyan-400)' : 'var(--border-subtle)',
+            background: activeArchId === 'floating' ? '#000000' : '#FFFFFF',
+            color: activeArchId === 'floating' ? '#FFFFFF' : '#000000',
+            borderColor: activeArchId === 'floating' ? '#000000' : '#CBD5E1',
             padding: '10px 22px',
           }}
         >
@@ -84,9 +84,9 @@ export default function ComparisonView({ onOpenTunnelLab }) {
           }}
           className="qml-btn"
           style={{
-            background: activeArchId === 'trap' ? 'var(--violet-500)' : 'var(--bg-elevated)',
-            color: activeArchId === 'trap' ? '#fff' : 'var(--text-muted)',
-            borderColor: activeArchId === 'trap' ? 'var(--violet-400)' : 'var(--border-subtle)',
+            background: activeArchId === 'trap' ? '#000000' : '#FFFFFF',
+            color: activeArchId === 'trap' ? '#FFFFFF' : '#000000',
+            borderColor: activeArchId === 'trap' ? '#000000' : '#CBD5E1',
             padding: '10px 22px',
           }}
         >
@@ -102,15 +102,15 @@ export default function ComparisonView({ onOpenTunnelLab }) {
         alignItems: 'start',
         marginBottom: '32px'
       }} className="principles-grid">
-        
+
         {/* Layer Stack Interactive Inspector */}
         <section className="glass-panel" style={{ padding: '24px' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
             <div>
-              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--cyan-400)', fontWeight: 600 }}>
+              <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: '#0369A1', fontWeight: 700 }}>
                 LAYER STACK GEOMETRY
               </span>
-              <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#fff', margin: '2px 0 0 0' }}>
+              <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#000000', margin: '2px 0 0 0' }}>
                 {arch.name}
               </h2>
             </div>
@@ -126,15 +126,15 @@ export default function ComparisonView({ onOpenTunnelLab }) {
                   key={layer.name}
                   onClick={() => setSelectedLayerIndex(idx)}
                   style={{
-                    background: isSelected ? 'rgba(0, 240, 255, 0.18)' : 'rgba(16, 26, 48, 0.65)',
-                    border: `1px solid ${isSelected ? 'var(--cyan-400)' : 'var(--border-subtle)'}`,
+                    background: isSelected ? '#EFF6FF' : '#F8FAFC',
+                    border: `1.5px solid ${isSelected ? '#1D4ED8' : '#E2E8F0'}`,
                     borderRadius: '8px',
                     padding: '14px 18px',
                     display: 'flex',
                     justifyContent: 'space-between',
                     alignItems: 'center',
                     cursor: 'pointer',
-                    color: 'inherit',
+                    color: '#000000',
                     transition: 'all 0.18s ease'
                   }}
                 >
@@ -144,13 +144,13 @@ export default function ComparisonView({ onOpenTunnelLab }) {
                       height: '14px',
                       borderRadius: '3px',
                       background: layer.color,
-                      border: '1px solid rgba(255, 255, 255, 0.3)'
+                      border: '1px solid #94A3B8'
                     }} />
-                    <b style={{ fontSize: '13px', color: isSelected ? '#fff' : '#cbd5e1' }}>
+                    <b style={{ fontSize: '13px', color: '#000000' }}>
                       {layer.name}
                     </b>
                   </div>
-                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--cyan-400)' }}>
+                  <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: '#1D4ED8', fontWeight: 700 }}>
                     {isSelected ? 'INSPECTING ➔' : 'SELECT'}
                   </span>
                 </button>
@@ -160,18 +160,18 @@ export default function ComparisonView({ onOpenTunnelLab }) {
 
           {/* Selected Layer Details Card */}
           <div style={{
-            background: 'rgba(5, 8, 15, 0.75)',
-            borderLeft: `3px solid ${activeLayer.color}`,
+            background: '#F8FAFC',
+            borderLeft: `4px solid ${activeLayer.color}`,
             borderRadius: '0 8px 8px 0',
             padding: '14px 18px'
           }}>
-            <div style={{ fontSize: '10px', fontFamily: 'var(--font-mono)', color: 'var(--text-dim)', marginBottom: '4px' }}>
+            <div style={{ fontSize: '10px', fontFamily: 'var(--font-mono)', color: '#475569', marginBottom: '4px' }}>
               SELECTED LAYER ROLE
             </div>
-            <div style={{ fontSize: '15px', fontWeight: 700, color: '#fff', marginBottom: '6px' }}>
+            <div style={{ fontSize: '15px', fontWeight: 700, color: '#000000', marginBottom: '6px' }}>
               {activeLayer.name}
             </div>
-            <p style={{ margin: 0, fontSize: '12px', color: 'var(--text-normal)', lineHeight: 1.6 }}>
+            <p style={{ margin: 0, fontSize: '12px', color: '#111827', lineHeight: 1.6 }}>
               {activeLayer.desc}
             </p>
           </div>
@@ -180,18 +180,18 @@ export default function ComparisonView({ onOpenTunnelLab }) {
         {/* 3D Vertical String Visual Representation */}
         <section className="glass-panel" style={{ padding: '24px' }}>
           <div style={{ marginBottom: '16px' }}>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--violet-400)', fontWeight: 600 }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: '#6D28D9', fontWeight: 700 }}>
               VERTICAL ARRAY REPRESENTATION
             </span>
-            <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#fff', margin: '2px 0 0 0' }}>
+            <h2 style={{ fontSize: '18px', fontWeight: 700, color: '#000000', margin: '2px 0 0 0' }}>
               Stacked 3D Memory Column
             </h2>
           </div>
 
           {/* Vertical String Layers */}
           <div style={{
-            background: 'rgba(5, 8, 15, 0.85)',
-            border: '1px solid var(--border-medium)',
+            background: '#F8FAFC',
+            border: '1px solid #CBD5E1',
             borderRadius: '10px',
             padding: '16px',
             display: 'flex',
@@ -199,7 +199,7 @@ export default function ComparisonView({ onOpenTunnelLab }) {
             gap: '6px',
             alignItems: 'center'
           }}>
-            <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--cyan-400)', marginBottom: '4px' }}>
+            <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: '#0369A1', fontWeight: 700, marginBottom: '4px' }}>
               BIT LINE DRAIN SELECT GATE (SGD)
             </div>
 
@@ -208,8 +208,8 @@ export default function ComparisonView({ onOpenTunnelLab }) {
                 key={lvl}
                 style={{
                   width: '90%',
-                  background: 'rgba(16, 26, 48, 0.85)',
-                  border: '1px solid var(--border-subtle)',
+                  background: '#FFFFFF',
+                  border: '1px solid #CBD5E1',
                   borderRadius: '6px',
                   padding: '8px 12px',
                   display: 'flex',
@@ -219,17 +219,17 @@ export default function ComparisonView({ onOpenTunnelLab }) {
                   fontSize: '11px'
                 }}
               >
-                <span style={{ color: 'var(--violet-300)' }}>WORD LINE WL_{lvl}</span>
-                <span style={{ color: 'var(--text-dim)' }}>
+                <span style={{ color: '#6D28D9', fontWeight: 700 }}>WORD LINE WL_{lvl}</span>
+                <span style={{ color: '#334155' }}>
                   {activeArchId === 'floating' ? 'Planar Poly-Si FG' : 'Cylindrical Si₃N₄ Trap'}
                 </span>
-                <span style={{ color: 'var(--cyan-400)' }}>
+                <span style={{ color: '#0369A1', fontWeight: 600 }}>
                   {activeArchId === 'floating' ? 'Continuous Island' : 'Discrete Trap'}
                 </span>
               </div>
             ))}
 
-            <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--emerald-400)', marginTop: '4px' }}>
+            <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: '#15803D', fontWeight: 700, marginTop: '4px' }}>
               COMMON SOURCE LINE SELECT GATE (SGS)
             </div>
           </div>
@@ -239,7 +239,7 @@ export default function ComparisonView({ onOpenTunnelLab }) {
 
       {/* Comparative Specification Matrix */}
       <section className="glass-panel" style={{ padding: '24px' }}>
-        <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#fff', margin: '0 0 16px 0' }}>
+        <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#000000', margin: '0 0 16px 0' }}>
           Physical Architecture Comparison Matrix
         </h3>
 
@@ -250,37 +250,37 @@ export default function ComparisonView({ onOpenTunnelLab }) {
         }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left' }}>
             <thead>
-              <tr style={{ borderBottom: '1px solid var(--border-subtle)', color: 'var(--text-dim)' }}>
+              <tr style={{ borderBottom: '2px solid #CBD5E1', color: '#334155' }}>
                 <th style={{ padding: '10px 14px' }}>METRIC / PROPERTY</th>
-                <th style={{ padding: '10px 14px', color: 'var(--cyan-400)' }}>FLOATING-GATE NAND (THIS LAB)</th>
-                <th style={{ padding: '10px 14px', color: 'var(--violet-400)' }}>3D CHARGE-TRAP V-NAND</th>
+                <th style={{ padding: '10px 14px', color: '#0369A1' }}>FLOATING-GATE NAND (THIS LAB)</th>
+                <th style={{ padding: '10px 14px', color: '#6D28D9' }}>3D CHARGE-TRAP V-NAND</th>
               </tr>
             </thead>
             <tbody>
-              <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.04)' }}>
-                <td style={{ padding: '12px 14px', color: '#fff' }}>Charge Storage Island</td>
-                <td style={{ padding: '12px 14px', color: 'var(--cyan-300)' }}>Conductive Polysilicon</td>
-                <td style={{ padding: '12px 14px', color: 'var(--violet-300)' }}>Insulating Silicon Nitride (Si₃N₄)</td>
+              <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                <td style={{ padding: '12px 14px', color: '#000000', fontWeight: 700 }}>Charge Storage Island</td>
+                <td style={{ padding: '12px 14px', color: '#0369A1' }}>Conductive Polysilicon</td>
+                <td style={{ padding: '12px 14px', color: '#6D28D9' }}>Insulating Silicon Nitride (Si₃N₄)</td>
               </tr>
-              <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.04)' }}>
-                <td style={{ padding: '12px 14px', color: '#fff' }}>Charge Confinement</td>
-                <td style={{ padding: '12px 14px', color: 'var(--text-normal)' }}>Continuous potential well</td>
-                <td style={{ padding: '12px 14px', color: 'var(--text-normal)' }}>Deep localized atomic traps</td>
+              <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                <td style={{ padding: '12px 14px', color: '#000000', fontWeight: 700 }}>Charge Confinement</td>
+                <td style={{ padding: '12px 14px', color: '#111827' }}>Continuous potential well</td>
+                <td style={{ padding: '12px 14px', color: '#111827' }}>Deep localized atomic traps</td>
               </tr>
-              <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.04)' }}>
-                <td style={{ padding: '12px 14px', color: '#fff' }}>Oxide Defect Sensitivity</td>
-                <td style={{ padding: '12px 14px', color: 'var(--amber-400)' }}>High (single oxide leak drains whole FG)</td>
-                <td style={{ padding: '12px 14px', color: 'var(--emerald-400)' }}>Low (leak only drains adjacent local traps)</td>
+              <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                <td style={{ padding: '12px 14px', color: '#000000', fontWeight: 700 }}>Oxide Defect Sensitivity</td>
+                <td style={{ padding: '12px 14px', color: '#B45309', fontWeight: 600 }}>High (single oxide leak drains whole FG)</td>
+                <td style={{ padding: '12px 14px', color: '#15803D', fontWeight: 600 }}>Low (leak only drains adjacent local traps)</td>
               </tr>
-              <tr style={{ borderBottom: '1px solid rgba(255, 255, 255, 0.04)' }}>
-                <td style={{ padding: '12px 14px', color: '#fff' }}>3D Vertical Scalability</td>
-                <td style={{ padding: '12px 14px', color: 'var(--text-muted)' }}>Severe aspect ratio limits</td>
-                <td style={{ padding: '12px 14px', color: 'var(--emerald-400)' }}>128 to 300+ vertical layers</td>
+              <tr style={{ borderBottom: '1px solid #E2E8F0' }}>
+                <td style={{ padding: '12px 14px', color: '#000000', fontWeight: 700 }}>3D Vertical Scalability</td>
+                <td style={{ padding: '12px 14px', color: '#334155' }}>Severe aspect ratio limits</td>
+                <td style={{ padding: '12px 14px', color: '#15803D', fontWeight: 600 }}>128 to 300+ vertical layers</td>
               </tr>
               <tr>
-                <td style={{ padding: '12px 14px', color: '#fff' }}>Typical P/E Endurance</td>
-                <td style={{ padding: '12px 14px', color: 'var(--text-muted)' }}>1,000 – 10,000 P/E</td>
-                <td style={{ padding: '12px 14px', color: 'var(--emerald-400)' }}>3,000 – 30,000 P/E</td>
+                <td style={{ padding: '12px 14px', color: '#000000', fontWeight: 700 }}>Typical P/E Endurance</td>
+                <td style={{ padding: '12px 14px', color: '#334155' }}>1,000 – 10,000 P/E</td>
+                <td style={{ padding: '12px 14px', color: '#15803D', fontWeight: 600 }}>3,000 – 30,000 P/E</td>
               </tr>
             </tbody>
           </table>

@@ -33,17 +33,17 @@ export default function GuidedExperimentsView({
 
   return (
     <div style={{ maxWidth: '1440px', margin: '0 auto', padding: '24px 20px 80px' }}>
-      
+
       {/* Header */}
       <div style={{ marginBottom: '20px' }}>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
           <span className="qml-badge qml-badge-cyan">MODULE 08 · GUIDED SCIENTIFIC EXPERIMENTS</span>
           <span className="qml-badge qml-badge-violet">10 LABS + ENGINEERING CHALLENGES</span>
         </div>
-        <h1 style={{ fontSize: '28px', fontWeight: 800, color: '#fff', margin: '0 0 6px 0' }}>
+        <h1 style={{ fontSize: '28px', fontWeight: 800, color: '#000000', margin: '0 0 6px 0' }}>
           Guided Experiments & Engineering Challenges
         </h1>
-        <p style={{ color: 'var(--text-muted)', fontSize: '13px', margin: 0, maxWidth: '780px' }}>
+        <p style={{ color: '#1F2937', fontSize: '13px', margin: 0, maxWidth: '780px' }}>
           Follow structured scientific inquiries from single-electron wavepacket tunnelling to semiconductor memory
           engineering, or test your engineering skills in interactive constraint challenges.
         </p>
@@ -55,9 +55,9 @@ export default function GuidedExperimentsView({
           onClick={() => setActiveTab('curriculum')}
           className="qml-btn"
           style={{
-            background: activeTab === 'curriculum' ? 'var(--cyan-500)' : 'var(--bg-elevated)',
-            color: activeTab === 'curriculum' ? '#041017' : 'var(--text-muted)',
-            borderColor: activeTab === 'curriculum' ? 'var(--cyan-400)' : 'var(--border-subtle)',
+            background: activeTab === 'curriculum' ? '#000000' : '#FFFFFF',
+            color: activeTab === 'curriculum' ? '#FFFFFF' : '#000000',
+            borderColor: activeTab === 'curriculum' ? '#000000' : '#CBD5E1',
             padding: '10px 22px',
           }}
         >
@@ -67,9 +67,9 @@ export default function GuidedExperimentsView({
           onClick={() => setActiveTab('challenges')}
           className="qml-btn"
           style={{
-            background: activeTab === 'challenges' ? 'var(--amber-500)' : 'var(--bg-elevated)',
-            color: activeTab === 'challenges' ? '#041017' : 'var(--text-muted)',
-            borderColor: activeTab === 'challenges' ? 'var(--amber-400)' : 'var(--border-subtle)',
+            background: activeTab === 'challenges' ? '#000000' : '#FFFFFF',
+            color: activeTab === 'challenges' ? '#FFFFFF' : '#000000',
+            borderColor: activeTab === 'challenges' ? '#000000' : '#CBD5E1',
             padding: '10px 22px',
           }}
         >
@@ -85,10 +85,10 @@ export default function GuidedExperimentsView({
           gap: '20px',
           alignItems: 'start'
         }} className="experiments-grid-main">
-          
+
           {/* Left Column: Experiments Menu */}
           <aside className="glass-panel" style={{ padding: '16px' }}>
-            <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--text-dim)', marginBottom: '10px' }}>
+            <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: '#475569', fontWeight: 700, marginBottom: '10px' }}>
               SCIENTIFIC CURRICULUM (10 EXPERIMENTS):
             </div>
 
@@ -103,27 +103,27 @@ export default function GuidedExperimentsView({
                     key={exp.id}
                     onClick={() => setSelectedExpId(exp.id)}
                     style={{
-                      background: isSelected ? 'rgba(0, 240, 255, 0.18)' : 'rgba(16, 26, 48, 0.5)',
-                      border: `1px solid ${isSelected ? 'var(--cyan-400)' : 'var(--border-subtle)'}`,
+                      background: isSelected ? '#EFF6FF' : '#F8FAFC',
+                      border: `1.5px solid ${isSelected ? '#1D4ED8' : '#E2E8F0'}`,
                       borderRadius: '8px',
                       padding: '10px 12px',
                       textAlign: 'left',
                       cursor: 'pointer',
-                      color: isSelected ? '#fff' : 'var(--text-normal)',
+                      color: '#000000',
                       transition: 'all 0.18s ease'
                     }}
                   >
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '3px' }}>
-                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: '9px', color: 'var(--cyan-400)' }}>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontSize: '9px', color: '#0369A1', fontWeight: 700 }}>
                         {exp.category.toUpperCase()}
                       </span>
                       {answered && (
-                        <span style={{ fontSize: '11px', color: correct ? 'var(--emerald-400)' : 'var(--rose-400)' }}>
+                        <span style={{ fontSize: '11px', color: correct ? '#15803D' : '#DC2626', fontWeight: 700 }}>
                           {correct ? '✓ PASS' : '✕'}
                         </span>
                       )}
                     </div>
-                    <div style={{ fontSize: '12px', fontWeight: 600, lineHeight: 1.3 }}>
+                    <div style={{ fontSize: '12px', fontWeight: 700, color: '#000000', lineHeight: 1.3 }}>
                       {exp.title}
                     </div>
                   </button>
@@ -140,7 +140,7 @@ export default function GuidedExperimentsView({
                 <span className="qml-badge qml-badge-cyan" style={{ marginBottom: '6px' }}>
                   EXPERIMENT {String(activeExp.id).padStart(2, '0')} · {activeExp.category.toUpperCase()}
                 </span>
-                <h2 style={{ fontSize: '22px', fontWeight: 800, color: '#fff', margin: '4px 0 0 0' }}>
+                <h2 style={{ fontSize: '22px', fontWeight: 800, color: '#000000', margin: '4px 0 0 0' }}>
                   {activeExp.title}
                 </h2>
               </div>
@@ -167,33 +167,33 @@ export default function GuidedExperimentsView({
 
             {/* Objective */}
             <div style={{
-              background: 'rgba(5, 8, 15, 0.65)',
-              borderLeft: '3px solid var(--cyan-400)',
+              background: '#F8FAFC',
+              borderLeft: '4px solid #0284C7',
               padding: '12px 16px',
               borderRadius: '0 8px 8px 0',
               marginBottom: '20px'
             }}>
-              <strong style={{ color: 'var(--cyan-300)', fontSize: '12px', display: 'block', marginBottom: '4px' }}>
+              <strong style={{ color: '#0369A1', fontSize: '12px', display: 'block', marginBottom: '4px' }}>
                 SCIENTIFIC OBJECTIVE:
               </strong>
-              <div style={{ fontSize: '13px', color: '#fff', lineHeight: 1.5 }}>
+              <div style={{ fontSize: '13px', color: '#000000', fontWeight: 500, lineHeight: 1.5 }}>
                 {activeExp.objective}
               </div>
             </div>
 
             {/* Background */}
             <div style={{ marginBottom: '22px' }}>
-              <h3 style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-bright)', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+              <h3 style={{ fontSize: '14px', fontWeight: 700, color: '#000000', marginBottom: '6px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                 Theoretical Background
               </h3>
-              <p style={{ fontSize: '13px', lineHeight: 1.7, color: 'var(--text-normal)', margin: 0 }}>
+              <p style={{ fontSize: '13px', lineHeight: 1.7, color: '#111827', margin: 0 }}>
                 {activeExp.background}
               </p>
             </div>
 
             {/* Step-by-Step Instructions */}
             <div style={{ marginBottom: '22px' }}>
-              <h3 style={{ fontSize: '14px', fontWeight: 700, color: 'var(--text-bright)', marginBottom: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+              <h3 style={{ fontSize: '14px', fontWeight: 700, color: '#000000', marginBottom: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
                 Step-by-Step Experimental Procedure
               </h3>
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
@@ -201,8 +201,8 @@ export default function GuidedExperimentsView({
                   <div
                     key={idx}
                     style={{
-                      background: 'rgba(16, 26, 48, 0.5)',
-                      border: '1px solid var(--border-subtle)',
+                      background: '#F8FAFC',
+                      border: '1px solid #E2E8F0',
                       borderRadius: '6px',
                       padding: '10px 14px',
                       display: 'flex',
@@ -211,10 +211,10 @@ export default function GuidedExperimentsView({
                       fontSize: '12px'
                     }}
                   >
-                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--cyan-400)' }}>
+                    <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, color: '#0369A1' }}>
                       0{idx + 1}.
                     </span>
-                    <span style={{ color: '#cbd5e1', lineHeight: 1.5 }}>{st}</span>
+                    <span style={{ color: '#000000', lineHeight: 1.5 }}>{st}</span>
                   </div>
                 ))}
               </div>
@@ -228,29 +228,29 @@ export default function GuidedExperimentsView({
               marginBottom: '24px'
             }} className="principles-grid">
               <div style={{
-                background: 'rgba(5, 8, 15, 0.75)',
-                border: '1px solid var(--border-subtle)',
+                background: '#FFFBEB',
+                border: '1px solid #FDE68A',
                 borderRadius: '8px',
                 padding: '14px'
               }}>
-                <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--amber-400)', fontWeight: 600, marginBottom: '6px' }}>
+                <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: '#B45309', fontWeight: 700, marginBottom: '6px' }}>
                   EXPECTED OBSERVATIONS
                 </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-normal)', lineHeight: 1.5 }}>
+                <div style={{ fontSize: '12px', color: '#000000', lineHeight: 1.5 }}>
                   {activeExp.expected}
                 </div>
               </div>
 
               <div style={{
-                background: 'rgba(5, 8, 15, 0.75)',
-                border: '1px solid var(--border-subtle)',
+                background: '#ECFDF5',
+                border: '1px solid #A7F3D0',
                 borderRadius: '8px',
                 padding: '14px'
               }}>
-                <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--emerald-400)', fontWeight: 600, marginBottom: '6px' }}>
+                <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: '#15803D', fontWeight: 700, marginBottom: '6px' }}>
                   SCIENTIFIC CONCLUSION
                 </div>
-                <div style={{ fontSize: '12px', color: 'var(--text-normal)', lineHeight: 1.5 }}>
+                <div style={{ fontSize: '12px', color: '#000000', lineHeight: 1.5 }}>
                   {activeExp.conclusion}
                 </div>
               </div>
@@ -258,15 +258,15 @@ export default function GuidedExperimentsView({
 
             {/* Assessment Question */}
             <div style={{
-              background: 'rgba(12, 19, 36, 0.85)',
-              border: '1px solid var(--border-medium)',
+              background: '#F8FAFC',
+              border: '1px solid #CBD5E1',
               borderRadius: '10px',
               padding: '20px'
             }}>
-              <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: 'var(--violet-400)', fontWeight: 600, marginBottom: '8px' }}>
+              <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', color: '#6D28D9', fontWeight: 700, marginBottom: '8px' }}>
                 KNOWLEDGE ASSESSMENT
               </div>
-              <div style={{ fontSize: '14px', fontWeight: 600, color: '#fff', marginBottom: '14px' }}>
+              <div style={{ fontSize: '14px', fontWeight: 700, color: '#000000', marginBottom: '14px' }}>
                 {activeExp.assessment.question}
               </div>
 
@@ -276,20 +276,20 @@ export default function GuidedExperimentsView({
                   const isAnswered = userAnswers[activeExp.id] != null;
                   const isCorrect = oIdx === activeExp.assessment.correctIndex;
 
-                  let borderStyle = 'var(--border-subtle)';
-                  let bgStyle = 'rgba(255, 255, 255, 0.02)';
+                  let borderStyle = '#CBD5E1';
+                  let bgStyle = '#FFFFFF';
 
                   if (isAnswered) {
                     if (isCorrect) {
-                      borderStyle = 'var(--emerald-400)';
-                      bgStyle = 'rgba(16, 185, 129, 0.15)';
+                      borderStyle = '#16A34A';
+                      bgStyle = '#ECFDF5';
                     } else if (isChosen) {
-                      borderStyle = 'var(--rose-400)';
-                      bgStyle = 'rgba(244, 63, 94, 0.15)';
+                      borderStyle = '#DC2626';
+                      bgStyle = '#FEF2F2';
                     }
                   } else if (isChosen) {
-                    borderStyle = 'var(--cyan-400)';
-                    bgStyle = 'rgba(0, 240, 255, 0.1)';
+                    borderStyle = '#1D4ED8';
+                    bgStyle = '#EFF6FF';
                   }
 
                   return (
@@ -298,18 +298,19 @@ export default function GuidedExperimentsView({
                       onClick={() => handleSelectAnswer(activeExp.id, oIdx)}
                       style={{
                         background: bgStyle,
-                        border: `1px solid ${borderStyle}`,
+                        border: `1.5px solid ${borderStyle}`,
                         borderRadius: '6px',
                         padding: '10px 14px',
                         textAlign: 'left',
                         cursor: 'pointer',
-                        color: isChosen || (isAnswered && isCorrect) ? '#fff' : 'var(--text-normal)',
+                        color: '#000000',
+                        fontWeight: isChosen || (isAnswered && isCorrect) ? 700 : 500,
                         fontSize: '12px',
                         lineHeight: 1.5,
                         transition: 'all 0.15s ease'
                       }}
                     >
-                      <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 600, marginRight: '8px' }}>
+                      <span style={{ fontFamily: 'var(--font-mono)', fontWeight: 700, marginRight: '8px' }}>
                         {String.fromCharCode(65 + oIdx)}.
                       </span>
                       {opt}
@@ -333,30 +334,31 @@ export default function GuidedExperimentsView({
                 <span style={{ fontSize: '20px' }}>🏆</span>
               </div>
 
-              <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#fff', margin: '0 0 10px 0' }}>
+              <h3 style={{ fontSize: '18px', fontWeight: 700, color: '#000000', margin: '0 0 10px 0' }}>
                 {ch.title}
               </h3>
 
-              <p style={{ fontSize: '13px', lineHeight: 1.6, color: 'var(--text-normal)', margin: '0 0 16px 0' }}>
+              <p style={{ fontSize: '13px', lineHeight: 1.6, color: '#111827', margin: '0 0 16px 0' }}>
                 {ch.objective}
               </p>
 
               <div style={{
-                background: 'rgba(5, 8, 15, 0.75)',
-                border: '1px solid var(--border-subtle)',
+                background: '#F8FAFC',
+                border: '1px solid #CBD5E1',
                 borderRadius: '8px',
                 padding: '14px',
                 marginBottom: '16px',
                 fontSize: '12px',
-                fontFamily: 'var(--font-mono)'
+                fontFamily: 'var(--font-mono)',
+                color: '#000000'
               }}>
-                <div style={{ color: 'var(--cyan-400)', fontWeight: 600, marginBottom: '6px' }}>CHALLENGE CONSTRAINTS:</div>
+                <div style={{ color: '#0369A1', fontWeight: 700, marginBottom: '6px' }}>CHALLENGE CONSTRAINTS:</div>
                 {ch.targetVt && <div>• Target Threshold: <strong>Vt ≥ {ch.targetVt} V</strong></div>}
                 {ch.maxVAllowed && <div>• Maximum Voltage Budget: <strong>Vmax ≤ {ch.maxVAllowed} V</strong></div>}
                 {ch.maxLossFraction && <div>• Maximum Allowed Loss: <strong>&lt; {(ch.maxLossFraction * 100).toFixed(0)} %</strong></div>}
               </div>
 
-              <div style={{ fontSize: '11px', color: 'var(--text-dim)', marginBottom: '16px', fontStyle: 'italic' }}>
+              <div style={{ fontSize: '11px', color: '#334155', marginBottom: '16px', fontStyle: 'italic' }}>
                 💡 Hint: {ch.hint}
               </div>
 

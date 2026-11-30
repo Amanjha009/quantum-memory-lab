@@ -1,597 +1,774 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import {
+  setupStudioEnvironment,
+  createGlowSpriteTexture,
+  createSiliconWaferTextures,
+  createPolysiliconTextures,
+  createBrushedMetalTextures,
+  createCopperTraceTexture,
+  createRoundedBoxGeometry,
+  createStudioOrbitControls,
+  createHelixCoilGeometry,
+} from '../core/threeStudio.js';
 
-/**
- * FileJourney3DScene
- * Multiscale 3D Three.js environment that transitions camera and visual focus
- * across the physical scales of solid-state storage:
- * - Macro: Monolithic NAND Chip package & Block 0
- * - Mid: Wordline Page & 8 Bitline Memory Cells
- * - Micro: Complete Floating-Gate MOSFET Cross-Section (Substrate, Wells, Channel,
- *   Tunnel Oxide, Floating Gate, IPD, Control Gate)
- * - Quantum: Electric field lines, violet tunneling wavepacket, and amber stored charge
- */
+// 12 Cinematic Video-Editing Camera Shots tracing File -> Bit -> Charge Pump -> Quantum Electron
+const STAGE_CAMERAS = [
+  // Stage 1: Smartphone Screen Photo Capture
+  { pos: [-11.5, 4.4, 5.2], target: [-11.2, 0.85, 0.0], fov: 34, label: '1/12 · CMOS Photo Capture' },
+  // Stage 2: RGB Sensor Quantization & Byte Extraction
+  { pos: [-9.2, 3.6, 4.6], target: [-9.4, 0.55, 0.0], fov: 32, label: '2/12 · Byte Stream Serialization' },
+  // Stage 3: VFS / Page Allocation Along PCB Bus
+  { pos: [-7.2, 3.8, 5.2], target: [-7.5, 0.45, 0.0], fov: 35, label: '3/12 · OS VFS Bus Transfer' },
+  // Stage 4: UFS 4.0 ASIC Controller & FTL Translation
+  { pos: [-4.0, 3.9, 4.7], target: [-4.2, 0.55, 0.0], fov: 33, label: '4/12 · UFS 4.0 Controller ASIC' },
+  // Stage 5: SECDED ECC Parity Encoding
+  { pos: [-2.4, 3.1, 4.3], target: [-3.1, 0.55, 0.0], fov: 31, label: '5/12 · SECDED (8,4) ECC Encoder' },
+  // Stage 6: Monolithic NAND Flash Die Macro Inspection
+  { pos: [1.8, 4.5, 5.8], target: [2.4, 0.75, 0.0], fov: 34, label: '6/12 · NAND Flash Silicon Die' },
+  // Stage 7: Dickson Helical Copper Charge Pump Step-Up
+  { pos: [0.8, 3.1, 4.1], target: [0.7, 0.85, -0.55], fov: 30, label: '7/12 · Helical Charge Pump (18V)' },
+  // Stage 8: 8-Cell Wordline Array & Bit Selection
+  { pos: [3.8, 3.4, 4.8], target: [3.8, 0.75, 0.1], fov: 32, label: '8/12 · Wordline 8-Cell Array' },
+  // Stage 9: Plunge Inside Cell Cutaway -> Fowler–Nordheim Tunneling
+  { pos: [10.8, 2.25, 3.6], target: [10.4, 1.02, 0.0], fov: 28, label: '9/12 · Fowler–Nordheim Tunneling' },
+  // Stage 10: Floating-Gate Trapped Charge Saturation & Vt Shift
+  { pos: [12.3, 2.35, 3.8], target: [10.4, 1.15, 0.0], fov: 29, label: '10/12 · Poly-1 Charge Storage' },
+  // Stage 11: Read Sense Comparator & Pinch-Off Verification
+  { pos: [10.2, 1.95, 4.2], target: [10.4, 0.88, 0.2], fov: 30, label: '11/12 · Channel Pinch-Off Verify' },
+  // Stage 12: Cleanroom Hero Establishing Pullback
+  { pos: [0.2, 7.6, 17.8], target: [-0.2, 0.65, 0.0], fov: 38, label: '12/12 · End-to-End File Retention' },
+];
+
 export default function FileJourney3DScene({
-  stage = 1, // 1 to 12
-  activeCell = 0, // 0 to 7
+  stage = 1,
+  activeCell = 0,
   targetBits = '01000001',
-  pulseIndex = 0,
+  pulseIndex = 3,
   isTunnelling = false,
   isVerified = false,
-  storedChargeFc = 0,
+  storedChargeFc = 0.6,
+  photo = null,
 }) {
+  const wrapperRef = useRef(null);
   const containerRef = useRef(null);
-  const threeRef = useRef({
-    scene: null,
-    camera: null,
-    renderer: null,
-    targetCamPos: new THREE.Vector3(0, 4.0, 7.5),
-    targetLookAt: new THREE.Vector3(0, 0.5, 0),
-    currentLookAt: new THREE.Vector3(0, 0.5, 0),
-    reqId: null,
+  const [isMaximized, setIsMaximized] = useState(false);
+  const [autoFollowCam, setAutoFollowCam] = useState(true);
+
+  const toggleMaximize = async () => {
+    const el = wrapperRef.current;
+    if (!el) return;
+    try {
+      if (!document.fullscreenElement) {
+        if (el.requestFullscreen) await el.requestFullscreen();
+        else setIsMaximized(true);
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      setIsMaximized((v) => !v);
+    }
+  };
+
+  useEffect(() => {
+    const onFsChange = () => setIsMaximized(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const stateRef = useRef({
+    stage,
+    activeCell,
+    targetBits,
+    pulseIndex,
+    isTunnelling,
+    isVerified,
+    storedChargeFc,
+    autoFollowCam,
   });
 
   useEffect(() => {
+    stateRef.current = {
+      stage,
+      activeCell,
+      targetBits,
+      pulseIndex,
+      isTunnelling,
+      isVerified,
+      storedChargeFc,
+      autoFollowCam,
+    };
+  }, [stage, activeCell, targetBits, pulseIndex, isTunnelling, isVerified, storedChargeFc, autoFollowCam]);
+
+  useEffect(() => {
+    setAutoFollowCam(true);
+    stateRef.current.autoFollowCam = true;
+  }, [stage]);
+
+  // Dynamic Smartphone Screen Canvas Texture showing the active selected photo
+  const screenCanvasTexRef = useRef(null);
+  const photoRef = useRef(photo);
+  photoRef.current = photo;
+
+  const paintPhoneScreen = (activePhoto) => {
+    if (!screenCanvasTexRef.current) return;
+    const { canvas, ctx, tex } = screenCanvasTexRef.current;
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    ctx.fillStyle = '#ffffff';
+    ctx.font = 'bold 14px Inter, sans-serif';
+    ctx.fillText('9:41', 18, 26);
+    ctx.fillText('5G 100%', 172, 26);
+
+    ctx.fillStyle = '#1e293b';
+    ctx.fillRect(14, 42, 228, 210);
+    if (activePhoto && activePhoto.preview) {
+      const img = new Image();
+      img.onload = () => {
+        ctx.drawImage(img, 18, 46, 220, 202);
+        ctx.fillStyle = 'rgba(2, 132, 199, 0.92)';
+        ctx.fillRect(18, 264, 220, 34);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 12px monospace';
+        ctx.fillText(`SAVING: ${activePhoto.name || 'IMG_01.RAW'}`, 26, 286);
+        tex.needsUpdate = true;
+      };
+      img.src = activePhoto.preview;
+    } else {
+      ctx.fillStyle = '#0284c7';
+      ctx.fillRect(18, 46, 220, 202);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 16px monospace';
+      ctx.fillText('PHOTO BUFFER', 58, 152);
+      tex.needsUpdate = true;
+    }
+  };
+
+  useEffect(() => {
+    paintPhoneScreen(photo);
+  }, [photo]);
+
+  useEffect(() => {
+    if (!containerRef.current) return;
     const container = containerRef.current;
-    if (!container) return;
+    const width = container.clientWidth || 900;
+    const height = container.clientHeight || 520;
 
-    // 1. Scene, Camera, Renderer
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xf5f6f4); // Light neutral workspace
-    scene.fog = new THREE.FogExp2(0xf5f6f4, 0.03);
+    scene.background = new THREE.Color(0xffffff);
 
-    const camera = new THREE.PerspectiveCamera(
-      38,
-      container.clientWidth / container.clientHeight,
-      0.1,
-      100
-    );
-    camera.position.set(0, 4.0, 7.5);
-    camera.lookAt(0, 0.5, 0);
+    const camera = new THREE.PerspectiveCamera(34, width / height, 0.1, 120);
+    const initShot = STAGE_CAMERAS[Math.max(0, Math.min(11, stage - 1))];
+    camera.position.set(...initShot.pos);
 
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
-    renderer.setSize(container.clientWidth, container.clientHeight);
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    renderer.localClippingEnabled = true;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+
+    container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // Cross-section clipping plane (Z > 0 cutaway for transistor)
-    const clipPlane = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0.08);
+    const cleanupEnv = setupStudioEnvironment(scene, renderer, 0.85);
+    const orbit = createStudioOrbitControls(camera, renderer.domElement, initShot.target);
+    orbit.maxDistance = 36;
+    const onOrbitStart = () => {
+      stateRef.current.autoFollowCam = false;
+      setAutoFollowCam(false);
+    };
+    orbit.addEventListener('start', onOrbitStart);
 
-    // 2. Lighting - Natural Clean Studio Lighting
-    const ambientLight = new THREE.AmbientLight(0xffffff, 1.3);
-    scene.add(ambientLight);
-
-    const keyLight = new THREE.DirectionalLight(0xfffbf5, 2.0);
-    keyLight.position.set(8, 14, 8);
+    // Studio cleanroom lights
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xe2e8f0, 0.78));
+    const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.8);
+    keyLight.position.set(10, 18, 12);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.width = 1024;
-    keyLight.shadow.mapSize.height = 1024;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.left = -18;
+    keyLight.shadow.camera.right = 18;
+    keyLight.shadow.camera.top = 10;
+    keyLight.shadow.camera.bottom = -10;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xdbeafe, 1.1);
-    fillLight.position.set(-8, 6, 4);
+    const fillLight = new THREE.DirectionalLight(0xe0f2fe, 0.72);
+    fillLight.position.set(-14, 8, 6);
     scene.add(fillLight);
 
-    // Soft ground grid
-    const grid = new THREE.GridHelper(16, 24, 0xcbd5e1, 0xe2e8f0);
-    grid.position.y = -0.01;
-    scene.add(grid);
+    // Textures
+    const siliconTex = createSiliconWaferTextures();
+    const polyTex = createPolysiliconTextures();
+    const metalTex = createBrushedMetalTextures();
+    const pcbTex = createCopperTraceTexture();
+    const glowCyan = createGlowSpriteTexture('#ffffff', '#0284c7', 'rgba(2, 132, 199, 0)');
+    const glowAmber = createGlowSpriteTexture('#fffbeb', '#f59e0b', 'rgba(245, 158, 11, 0)');
+    const glowGreen = createGlowSpriteTexture('#ecfdf5', '#10b981', 'rgba(16, 185, 129, 0)');
 
-    // ==========================================
-    // 3. GROUP A: MACRO SCALE — NAND CHIP & 4 BLOCKS
-    // ==========================================
-    const chipGroup = new THREE.Group();
-    chipGroup.position.set(-6, 0, 0);
-    scene.add(chipGroup);
+    // Unified Optical Metrology Cleanroom Bench & Master PCB Carrier (x = -14 to +13)
+    const benchMat = new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.35, metalness: 0.35 });
+    const pcbMat = new THREE.MeshStandardMaterial({
+      color: 0x0f172a,
+      map: pcbTex,
+      roughness: 0.42,
+      metalness: 0.38,
+    });
+    const benchPlinth = new THREE.Mesh(createRoundedBoxGeometry(28.5, 0.35, 7.6, 0.12, 4), benchMat);
+    benchPlinth.position.set(-0.4, -0.22, 0);
+    benchPlinth.receiveShadow = true;
+    scene.add(benchPlinth);
 
-    // BGA Package Substrate (Emerald Green Solder Mask)
-    const pcbGeo = new THREE.BoxGeometry(4.8, 0.14, 4.8);
-    const pcbMat = new THREE.MeshStandardMaterial({ color: 0x0f3a2c, metalness: 0.3, roughness: 0.5 });
-    const pcbMesh = new THREE.Mesh(pcbGeo, pcbMat);
-    pcbMesh.position.y = 0.07;
-    pcbMesh.receiveShadow = true;
-    chipGroup.add(pcbMesh);
+    const masterPcb = new THREE.Mesh(createRoundedBoxGeometry(27.0, 0.14, 6.4, 0.08, 3), pcbMat);
+    masterPcb.position.set(-0.4, 0.02, 0);
+    masterPcb.receiveShadow = true;
+    scene.add(masterPcb);
 
-    // Monolithic Silicon Die
-    const dieGeo = new THREE.BoxGeometry(3.6, 0.22, 3.6);
-    const dieMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.85, roughness: 0.2 });
-    const dieMesh = new THREE.Mesh(dieGeo, dieMat);
-    dieMesh.position.y = 0.25;
-    dieMesh.castShadow = true;
-    chipGroup.add(dieMesh);
+    const goldMat = new THREE.MeshStandardMaterial({ color: 0xf59e0b, roughness: 0.16, metalness: 0.95 });
+    const copperMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.22, metalness: 0.92, bumpMap: metalTex.bumpMap, bumpScale: 0.008 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.28, metalness: 0.85, bumpMap: metalTex.bumpMap, bumpScale: 0.008 });
+    const siliconMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.25, metalness: 0.55, bumpMap: siliconTex.bumpMap, bumpScale: 0.008 });
 
-    // 4 Physical Blocks on the Die (B0, B1, B2, B3)
-    const blockMeshes = [];
-    const blockPositions = [
-      [-0.85, 0.38, -0.85], // Block 0 (Target)
-      [0.85, 0.38, -0.85],  // Block 1
-      [-0.85, 0.38, 0.85],  // Block 2
-      [0.85, 0.38, 0.85],   // Block 3
-    ];
-
-    blockPositions.forEach((pos, bIdx) => {
-      const isTarget = bIdx === 0;
-      const bMat = new THREE.MeshStandardMaterial({
-        color: isTarget ? 0x2563eb : 0x334155,
-        metalness: 0.6,
-        roughness: 0.3,
-        emissive: isTarget ? 0x1d4ed8 : 0x000000,
-        emissiveIntensity: isTarget ? 0.35 : 0.0,
-      });
-      const bMesh = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.1, 1.4), bMat);
-      bMesh.position.set(pos[0], pos[1], pos[2]);
-      bMesh.castShadow = true;
-      chipGroup.add(bMesh);
-      blockMeshes.push(bMesh);
-
-      // Label outline
-      const wire = new THREE.LineSegments(
-        new THREE.EdgesGeometry(bMesh.geometry),
-        new THREE.LineBasicMaterial({ color: isTarget ? 0x60a5fa : 0x64748b })
-      );
-      bMesh.add(wire);
+    // Inter-Station Copper Differential Data Bus Rails connecting all 4 hardware stations!
+    [-0.28, -0.09, 0.09, 0.28].forEach((zLane) => {
+      const bus = new THREE.Mesh(createRoundedBoxGeometry(22.2, 0.04, 0.06, 0.015, 2), copperMat);
+      bus.position.set(-0.4, 0.11, zLane);
+      scene.add(bus);
     });
 
-    // High-Voltage 18V Charge Pump Coils on Chip
-    for (let c = 0; c < 3; c++) {
+    // =========================================================================
+    // STATION 1 (x = -11.4): FLAGSHIP SMARTPHONE + CMOS OPTICAL PIPELINE
+    // =========================================================================
+    const phoneStation = new THREE.Group();
+    phoneStation.position.set(-11.4, 0.1, 0);
+
+    // Aluminum cradle dock
+    const dockCradle = new THREE.Mesh(createRoundedBoxGeometry(3.2, 0.22, 4.4, 0.06, 3), darkMetalMat);
+    dockCradle.position.y = 0.11;
+    dockCradle.castShadow = true;
+    phoneStation.add(dockCradle);
+
+    // Titanium smartphone chassis tilted toward camera
+    const phoneBodyGroup = new THREE.Group();
+    phoneBodyGroup.position.set(0, 0.72, 0);
+    phoneBodyGroup.rotation.x = 0.38;
+    phoneBodyGroup.rotation.y = 0.22;
+
+    const chassis = new THREE.Mesh(createRoundedBoxGeometry(2.15, 0.22, 4.1, 0.11, 4), darkMetalMat);
+    chassis.castShadow = true;
+    phoneBodyGroup.add(chassis);
+
+    // Live Screen Canvas
+    const scrCanvas = document.createElement('canvas');
+    scrCanvas.width = 256;
+    scrCanvas.height = 384;
+    const scrCtx = scrCanvas.getContext('2d');
+    const scrTex = new THREE.CanvasTexture(scrCanvas);
+    scrTex.colorSpace = THREE.SRGBColorSpace;
+    scrTex.anisotropy = 8;
+    screenCanvasTexRef.current = { canvas: scrCanvas, ctx: scrCtx, tex: scrTex };
+    paintPhoneScreen(photoRef.current);
+
+    const screenMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.94, 3.84),
+      new THREE.MeshBasicMaterial({ map: scrTex })
+    );
+    screenMesh.rotation.x = -Math.PI / 2;
+    screenMesh.position.y = 0.116;
+    phoneBodyGroup.add(screenMesh);
+
+    // Camera optical sensor halo above screen
+    const cmosRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.025, 16, 32), goldMat);
+    cmosRing.rotation.x = Math.PI / 2;
+    cmosRing.position.set(0, 0.13, -1.65);
+    phoneBodyGroup.add(cmosRing);
+
+    phoneStation.add(phoneBodyGroup);
+    scene.add(phoneStation);
+
+    // =========================================================================
+    // STATION 2 (x = -4.2): UFS 4.0 CONTROLLER ASIC + DRAM + SECDED ENGINE
+    // =========================================================================
+    const ctrlStation = new THREE.Group();
+    ctrlStation.position.set(-4.2, 0.1, 0);
+
+    const ctrlCarrier = new THREE.Mesh(createRoundedBoxGeometry(4.4, 0.2, 4.2, 0.06, 3), siliconMat);
+    ctrlCarrier.position.y = 0.10;
+    ctrlCarrier.castShadow = true;
+    ctrlStation.add(ctrlCarrier);
+
+    // Dual LPDDR5X DRAM Buffer Chips
+    [-1.25, 1.25].forEach((zp) => {
+      const dram = new THREE.Mesh(createRoundedBoxGeometry(1.0, 0.24, 1.35, 0.04, 3), darkMetalMat);
+      dram.position.set(-1.35, 0.30, zp);
+      dram.castShadow = true;
+      ctrlStation.add(dram);
+    });
+
+    // Main UFS 4.0 SoC / Controller Package with glowing FTL + ECC Silicon Core
+    const asicDieMat = new THREE.MeshStandardMaterial({
+      color: 0x0284c7,
+      emissive: new THREE.Color(0x0284c7),
+      emissiveIntensity: 0.22,
+      roughness: 0.18,
+      metalness: 0.72,
+    });
+    const asicDie = new THREE.Mesh(createRoundedBoxGeometry(1.85, 0.28, 2.3, 0.04, 3), asicDieMat);
+    asicDie.position.set(0.45, 0.32, 0);
+    asicDie.castShadow = true;
+    ctrlStation.add(asicDie);
+
+    // SECDED ECC Parity Block atop Controller
+    const eccBlockMat = new THREE.MeshStandardMaterial({
+      color: 0x7c3aed,
+      emissive: new THREE.Color(0x7c3aed),
+      emissiveIntensity: 0.25,
+      roughness: 0.2,
+      metalness: 0.55,
+    });
+    const eccCore = new THREE.Mesh(createRoundedBoxGeometry(0.85, 0.16, 0.85, 0.03, 3), eccBlockMat);
+    eccCore.position.set(0.45, 0.52, 0.65);
+    ctrlStation.add(eccCore);
+
+    // 24 Real Catenary Gold Wire Bonds radiating from Controller Die to Lead Frame
+    for (let i = 0; i < 12; i++) {
+      const zWire = -1.0 + (i / 11) * 2.0;
+      [-1, 1].forEach((side) => {
+        const pts = [
+          new THREE.Vector3(0.45 + side * 0.82, 0.44, zWire),
+          new THREE.Vector3(0.45 + side * 1.15, 0.72, zWire),
+          new THREE.Vector3(0.45 + side * 1.48, 0.21, zWire),
+        ];
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const wire = new THREE.Mesh(new THREE.TubeGeometry(curve, 16, 0.012, 8, false), goldMat);
+        ctrlStation.add(wire);
+      });
+    }
+    scene.add(ctrlStation);
+
+    // =========================================================================
+    // STATION 3 (x = +3.2): MONOLITHIC NAND DIE + HELICAL CHARGE PUMPS + 8 CELLS
+    // =========================================================================
+    const arrayStation = new THREE.Group();
+    arrayStation.position.set(3.2, 0.1, 0);
+
+    const nandDieSub = new THREE.Mesh(createRoundedBoxGeometry(5.8, 0.24, 4.8, 0.07, 4), siliconMat);
+    nandDieSub.position.y = 0.12;
+    nandDieSub.castShadow = true;
+    nandDieSub.receiveShadow = true;
+    arrayStation.add(nandDieSub);
+
+    // 3 Helical Copper Dickson Charge Pump Inductors stepping 3.3V -> 18.0V!
+    const pumpCoils = [];
+    const pumpMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      emissive: new THREE.Color(0xf59e0b),
+      emissiveIntensity: 0.15,
+      roughness: 0.2,
+      metalness: 0.92,
+    });
+    for (let k = 0; k < 3; k++) {
+      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.12, 24), darkMetalMat);
+      base.position.set(-2.05, 0.30, -1.25 + k * 0.92);
       const coil = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.12, 0.12, 0.2, 16),
-        new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.9, roughness: 0.2, emissive: 0xd97706, emissiveIntensity: 0.4 })
+        createHelixCoilGeometry({ radius: 0.24, height: 0.72, turns: 6, tubeRadius: 0.036 }),
+        pumpMat
       );
-      coil.position.set(-1.2 + c * 0.5, 0.42, 2.0);
-      chipGroup.add(coil);
+      coil.position.set(-2.05, 0.72, -1.25 + k * 0.92);
+      coil.castShadow = true;
+      arrayStation.add(base, coil);
+      pumpCoils.push(coil);
     }
 
-    // ==========================================
-    // 4. GROUP B: MID SCALE — WORDLINE PAGE & 8 CELLS
-    // ==========================================
-    const pageGroup = new THREE.Group();
-    pageGroup.position.set(0, 0, 0);
-    scene.add(pageGroup);
+    // 8 Multi-Layer 3D NAND Cell Towers Sharing Continuous Copper Word Line
+    const wordLineBus = new THREE.Mesh(createRoundedBoxGeometry(4.15, 0.11, 0.55, 0.03, 3), copperMat);
+    wordLineBus.position.set(0.65, 1.04, 0.2);
+    wordLineBus.castShadow = true;
+    arrayStation.add(wordLineBus);
 
-    // Page carrier substrate
-    const pageBoard = new THREE.Mesh(
-      new THREE.BoxGeometry(4.4, 0.08, 1.8),
-      new THREE.MeshStandardMaterial({ color: 0x1e293b, metalness: 0.5, roughness: 0.4 })
+    const cellHighlightRing = new THREE.Mesh(
+      new THREE.TorusGeometry(0.30, 0.025, 14, 32),
+      new THREE.MeshBasicMaterial({ color: 0x0284c7 })
     );
-    pageBoard.position.y = 0.04;
-    pageGroup.add(pageBoard);
+    cellHighlightRing.rotation.x = Math.PI / 2;
+    arrayStation.add(cellHighlightRing);
 
-    // Wordline conductive bus trace (Silver)
-    const wlTrace = new THREE.Mesh(
-      new THREE.BoxGeometry(4.2, 0.02, 0.18),
-      new THREE.MeshStandardMaterial({ color: 0xcbd5e1, metalness: 0.9, roughness: 0.2, emissive: 0x94a3b8, emissiveIntensity: 0.3 })
-    );
-    wlTrace.position.set(0, 0.09, -0.6);
-    pageGroup.add(wlTrace);
+    const cellFgMeshes = [];
+    for (let c = 0; c < 8; c++) {
+      const cx = -1.1 + c * 0.50;
+      const cz = 0.2;
+      const oxide = new THREE.Mesh(
+        createRoundedBoxGeometry(0.34, 0.09, 0.44, 0.015, 2),
+        new THREE.MeshPhysicalMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.72, roughness: 0.1 })
+      );
+      oxide.position.set(cx, 0.30, cz);
 
-    // 8 SLC Transistor Cell Pins on the Page
-    const pageCellMeshes = [];
-    for (let i = 0; i < 8; i++) {
-      const xPos = -1.75 + i * 0.5;
-      const bitVal = targetBits[i] || '0';
-      const isTargetProgram = bitVal === '0';
-
-      const cellMesh = new THREE.Mesh(
-        new THREE.BoxGeometry(0.38, 0.22, 0.65),
+      const fg = new THREE.Mesh(
+        createRoundedBoxGeometry(0.34, 0.24, 0.44, 0.025, 3),
         new THREE.MeshStandardMaterial({
-          color: isTargetProgram ? 0x2563eb : 0x64748b,
-          metalness: 0.6,
-          roughness: 0.3,
-          emissive: isTargetProgram ? 0x1d4ed8 : 0x000000,
-          emissiveIntensity: isTargetProgram ? 0.3 : 0.0,
+          color: 0xd97706,
+          emissive: new THREE.Color(0xb45309),
+          emissiveIntensity: 0.15,
+          roughness: 0.28,
+          metalness: 0.86,
         })
       );
-      cellMesh.position.set(xPos, 0.18, 0.1);
-      cellMesh.castShadow = true;
-      pageGroup.add(cellMesh);
-      pageCellMeshes.push(cellMesh);
+      fg.position.set(cx, 0.49, cz);
+      fg.castShadow = true;
 
-      // Bit Line Contact Via
-      const via = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.04, 0.04, 0.3, 12),
-        new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.9, roughness: 0.2 })
+      const ono = new THREE.Mesh(
+        createRoundedBoxGeometry(0.36, 0.09, 0.46, 0.015, 2),
+        new THREE.MeshPhysicalMaterial({ color: 0x8b5cf6, transparent: true, opacity: 0.72 })
       );
-      via.position.set(0, 0.2, 0.2);
-      cellMesh.add(via);
+      ono.position.set(cx, 0.68, cz);
+
+      const via = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.045, 0.25, 16), darkMetalMat);
+      via.position.set(cx, 0.86, cz);
+
+      arrayStation.add(oxide, fg, ono, via);
+      cellFgMeshes.push(fg);
     }
+    scene.add(arrayStation);
 
-    // ==========================================
-    // 5. GROUP C: MICRO SCALE — 3D FLOATING-GATE MOSFET
-    // ==========================================
-    const transistorGroup = new THREE.Group();
-    transistorGroup.position.set(6, 0, 0);
-    scene.add(transistorGroup);
+    // =========================================================================
+    // STATION 4 (x = +10.4): NANOSCALE CUTAWAY MOSFET & QUANTUM TUNNELING CHAMBER
+    // =========================================================================
+    const nanoStation = new THREE.Group();
+    nanoStation.position.set(10.4, 0.1, 0);
 
-    // Material generator with local clipping plane support
-    const allMaterials = [];
-    const createTransistorMat = (params) => {
-      const mat = new THREE.MeshStandardMaterial({
-        ...params,
-        clippingPlanes: [clipPlane],
-        clipShadows: true,
-      });
-      allMaterials.push(mat);
-      return mat;
-    };
+    const nanoSub = new THREE.Mesh(createRoundedBoxGeometry(3.6, 0.48, 3.0, 0.06, 4), siliconMat);
+    nanoSub.position.y = 0.24;
+    nanoSub.castShadow = true;
+    nanoStation.add(nanoSub);
 
-    // 1. Silicon Substrate (p-type monocrystalline silicon, blue-grey #475569)
-    const subMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(3.6, 0.7, 2.4),
-      createTransistorMat({ color: 0x475569, metalness: 0.20, roughness: 0.50 })
+    const nanoChan = new THREE.Mesh(
+      createRoundedBoxGeometry(2.1, 0.08, 1.0, 0.02, 2),
+      new THREE.MeshStandardMaterial({ color: 0x0d9488, emissive: 0x0d9488, emissiveIntensity: 0.25, transparent: true, opacity: 0.88 })
     );
-    subMesh.position.y = 0.35;
-    subMesh.receiveShadow = true;
-    transistorGroup.add(subMesh);
+    nanoChan.position.y = 0.52;
+    nanoStation.add(nanoChan);
 
-    // 2. Embedded Source & Drain Wells (n+ diffusion, deep blue #1e3a8a)
-    const wellMat = createTransistorMat({ color: 0x1e3a8a, metalness: 0.35, roughness: 0.38, emissive: 0x172554, emissiveIntensity: 0.2 });
-    const sWell = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.32, 2.0), wellMat);
-    sWell.position.set(-1.15, 0.54, 0);
-    transistorGroup.add(sWell);
-
-    const dWell = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.32, 2.0), wellMat);
-    dWell.position.set(1.15, 0.54, 0);
-    transistorGroup.add(dWell);
-
-    // Metal Contacts for Source and Drain (Tungsten plugs)
-    const contactMat = createTransistorMat({ color: 0xcbd5e1, metalness: 0.88, roughness: 0.22 });
-    const sContact = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 16), contactMat);
-    sContact.position.set(-1.15, 0.85, 0);
-    transistorGroup.add(sContact);
-
-    const dContact = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 16), contactMat);
-    dContact.position.set(1.15, 0.85, 0);
-    transistorGroup.add(dContact);
-
-    // 3. Silicon Surface Channel (Teal #0d9488)
-    const chanMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1.55, 0.06, 1.8),
-      createTransistorMat({ color: 0x0d9488, metalness: 0.28, roughness: 0.30 })
+    const nanoOxide = new THREE.Mesh(
+      createRoundedBoxGeometry(2.15, 0.15, 1.0, 0.02, 2),
+      new THREE.MeshPhysicalMaterial({ color: 0xbae6fd, transmission: 0.65, transparent: true, opacity: 0.72, roughness: 0.08 })
     );
-    chanMesh.position.set(0, 0.72, 0);
-    transistorGroup.add(chanMesh);
+    nanoOxide.position.y = 0.65;
+    nanoStation.add(nanoOxide);
 
-    // 4. Tunnel Oxide (9.0 nm SiO₂ — transparent pale cyan #a5f3fc, n=1.46)
-    const toxMat = new THREE.MeshPhysicalMaterial({
-      color: 0xa5f3fc,
-      metalness: 0.02,
-      roughness: 0.08,
-      transmission: 0.88,
+    const nanoFgMat = new THREE.MeshPhysicalMaterial({
+      color: 0xd97706,
+      emissive: new THREE.Color(0xf59e0b),
+      emissiveIntensity: 0.12,
+      roughness: 0.26,
+      metalness: 0.86,
+      bumpMap: polyTex.bumpMap,
+      bumpScale: 0.014,
       transparent: true,
-      opacity: 0.55,
-      ior: 1.46,
-      clearcoat: 1.0,
-      clippingPlanes: [clipPlane],
-      clipShadows: true,
+      opacity: 0.44, // Optical Cutaway so tunneling & trapped electrons shine clearly!
     });
-    allMaterials.push(toxMat);
-    const toxMesh = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.1, 1.8), toxMat);
-    toxMesh.position.set(0, 0.80, 0);
-    transistorGroup.add(toxMesh);
+    const nanoFg = new THREE.Mesh(createRoundedBoxGeometry(2.1, 0.36, 1.0, 0.04, 3), nanoFgMat);
+    nanoFg.position.y = 0.94;
+    nanoStation.add(nanoFg);
 
-    // 5. Floating Gate (Polysilicon conductor — metallic gold #d97706)
-    const fgMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1.45, 0.38, 1.65),
-      createTransistorMat({ color: 0xd97706, metalness: 0.88, roughness: 0.22, clearcoat: 0.4 })
+    const nanoOno = new THREE.Mesh(
+      createRoundedBoxGeometry(2.18, 0.11, 1.06, 0.02, 2),
+      new THREE.MeshPhysicalMaterial({ color: 0xa78bfa, transparent: true, opacity: 0.42 })
     );
-    fgMesh.position.set(0, 1.04, 0);
-    fgMesh.castShadow = true;
-    transistorGroup.add(fgMesh);
+    nanoOno.position.y = 1.20;
+    nanoStation.add(nanoOno);
 
-    // 6. Inter-Poly Dielectric (IPD — Oxide-Nitride-Oxide sandwich cap, pale lavender #c4b5fd)
-    const ipdMat = new THREE.MeshPhysicalMaterial({
-      color: 0xc4b5fd,
-      roughness: 0.18,
-      metalness: 0.08,
-      transmission: 0.65,
-      transparent: true,
-      opacity: 0.72,
-      clippingPlanes: [clipPlane],
-    });
-    allMaterials.push(ipdMat);
-    const ipdMesh = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.12, 1.8), ipdMat);
-    ipdMesh.position.set(0, 1.29, 0);
-    transistorGroup.add(ipdMesh);
-
-    // 7. Control Gate (Word Line electrode — brushed silver #cbd5e1)
-    const cgMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1.7, 0.42, 1.9),
-      createTransistorMat({ color: 0xcbd5e1, metalness: 0.84, roughness: 0.30 })
+    const nanoCg = new THREE.Mesh(
+      createRoundedBoxGeometry(3.2, 0.24, 1.15, 0.04, 3),
+      new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.25, metalness: 0.88, transparent: true, opacity: 0.38 })
     );
-    cgMesh.position.set(0, 1.56, 0);
-    cgMesh.castShadow = true;
-    transistorGroup.add(cgMesh);
+    nanoCg.position.y = 1.40;
+    nanoStation.add(nanoCg);
 
-    // Control Gate Top Contact Pad
-    const cgContact = new THREE.Mesh(
-      new THREE.BoxGeometry(0.9, 0.12, 0.7),
-      createTransistorMat({ color: 0x94a3b8, metalness: 0.95, roughness: 0.15 })
+    // Helical High-Voltage Gate Probe on Control Gate
+    const nanoProbe = new THREE.Mesh(
+      createHelixCoilGeometry({ radius: 0.085, height: 0.42, turns: 5, tubeRadius: 0.018 }),
+      goldMat
     );
-    cgContact.position.set(0, 1.83, 0);
-    transistorGroup.add(cgContact);
+    nanoProbe.position.set(1.25, 1.75, 0);
+    nanoStation.add(nanoProbe);
 
-    // 8. Dynamic Electric Field Lines across Tunnel Oxide (Blue vertical lines)
-    const fieldLinesGroup = new THREE.Group();
-    const fMat = new THREE.LineBasicMaterial({ color: 0x2563eb, linewidth: 2, transparent: true, opacity: 0.8 });
-    for (let x = -0.55; x <= 0.55; x += 0.25) {
-      for (let z = -0.5; z <= 0.5; z += 0.35) {
-        const lineGeo = new THREE.BufferGeometry().setFromPoints([
-          new THREE.Vector3(x, 0.74, z),
-          new THREE.Vector3(x, 0.86, z),
-        ]);
-        fieldLinesGroup.add(new THREE.Line(lineGeo, fMat));
-      }
-    }
-    fieldLinesGroup.visible = false;
-    transistorGroup.add(fieldLinesGroup);
-
-    // 9. Quantum Wavepacket Ribbons (Soft violet #8b5cf6)
-    const waveSegments = 36;
-    const waveGeo = new THREE.BufferGeometry();
-    const wavePosArray = new Float32Array(waveSegments * 3);
-    waveGeo.setAttribute('position', new THREE.BufferAttribute(wavePosArray, 3));
-    const waveLine = new THREE.Line(
-      waveGeo,
-      new THREE.LineBasicMaterial({ color: 0x8b5cf6, linewidth: 3 })
-    );
-    waveLine.position.set(0, 0.77, 0);
-    waveLine.visible = false;
-    transistorGroup.add(waveLine);
-
-    // 10. Trapped Charge Cloud in Floating Gate (Warm amber #f59e0b particles)
-    const chargeGroup = new THREE.Group();
-    const chargeGeo = new THREE.SphereGeometry(0.045, 12, 12);
-    const chargeMat = new THREE.MeshStandardMaterial({
-      color: 0xf59e0b,
-      emissive: 0xd97706,
-      emissiveIntensity: 0.9,
-      roughness: 0.2,
-    });
-    const chargeParticles = [];
-    for (let c = 0; c < 14; c++) {
-      const p = new THREE.Mesh(chargeGeo, chargeMat);
-      p.position.set(
-        (Math.random() - 0.5) * 1.1,
-        1.04 + (Math.random() - 0.5) * 0.24,
-        (Math.random() - 0.5) * 1.2
+    // Bit Data Stream Packets flowing across Stations 1 -> 2 -> 3
+    const busPackets = [];
+    for (let p = 0; p < 28; p++) {
+      const pkt = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: p % 3 === 0 ? glowAmber : glowCyan, transparent: true, opacity: 0.95 })
       );
-      p.userData = {
-        baseY: p.position.y,
-        speed: 1.5 + Math.random() * 2.0,
-        phase: Math.random() * Math.PI * 2,
+      pkt.scale.set(0.24, 0.24, 1);
+      pkt.userData = {
+        u: p / 28,
+        speed: 0.14 + (p % 4) * 0.02,
+        zLane: [-0.28, -0.09, 0.09, 0.28][p % 4],
       };
-      chargeGroup.add(p);
-      chargeParticles.push(p);
+      scene.add(pkt);
+      busPackets.push(pkt);
     }
-    chargeGroup.visible = false;
-    transistorGroup.add(chargeGroup);
 
-    // 11. Mouse Drag Controls (Manual Orbit)
-    let isDragging = false;
-    let prevMousePos = { x: 0, y: 0 };
-    const spherical = { radius: 7.5, theta: 0, phi: Math.PI / 4 };
+    // Tunneling Electron Flux inside NanoStation
+    const tunnelPackets = [];
+    for (let t = 0; t < 20; t++) {
+      const sp = new THREE.Group();
+      const sphere = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 12), new THREE.MeshBasicMaterial({ color: 0xf8fafc }));
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowCyan, transparent: true, opacity: 0.95 }));
+      halo.scale.set(0.20, 0.20, 1);
+      sp.add(sphere, halo);
+      sp.userData = {
+        progress: t / 20,
+        speed: 0.45 + (t % 4) * 0.12,
+        bx: ((t % 5) - 2) * 0.35,
+        bz: (Math.floor(t / 5) - 1.5) * 0.20,
+      };
+      nanoStation.add(sp);
+      tunnelPackets.push(sp);
+    }
 
-    const onPointerDown = (e) => {
-      isDragging = true;
-      prevMousePos = { x: e.clientX, y: e.clientY };
+    // Trapped Floating Gate Electrons inside NanoStation
+    const trappedSprites = [];
+    for (let e = 0; e < 24; e++) {
+      const tr = new THREE.Group();
+      const core = new THREE.Mesh(new THREE.SphereGeometry(0.028, 12, 12), new THREE.MeshBasicMaterial({ color: 0xfef3c7 }));
+      const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowAmber, transparent: true, opacity: 0.95 }));
+      halo.scale.set(0.19, 0.19, 1);
+      tr.add(core, halo);
+      tr.userData = {
+        bx: ((e % 6) - 2.5) * 0.28,
+        by: ((Math.floor(e / 6) % 2) - 0.5) * 0.14,
+        bz: (Math.floor(e / 12) - 0.5) * 0.36,
+        phase: e * 0.85,
+      };
+      nanoStation.add(tr);
+      trappedSprites.push(tr);
+    }
+
+    // Channel Carriers inside NanoStation (showing active conduction vs Pinch-off repulsion in Stage 11)
+    const chanCarriers = [];
+    for (let c = 0; c < 18; c++) {
+      const ch = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowGreen, transparent: true, opacity: 0.92 }));
+      ch.scale.set(0.18, 0.18, 1);
+      ch.userData = {
+        zProgress: c / 18,
+        bx: ((c % 6) - 2.5) * 0.30,
+        dir: 1,
+      };
+      nanoStation.add(ch);
+      chanCarriers.push(ch);
+    }
+
+    scene.add(nanoStation);
+
+    const onResize = () => {
+      if (!container) return;
+      const w = container.clientWidth || 900;
+      const h = container.clientHeight || 520;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
     };
+    window.addEventListener('resize', onResize);
 
-    const onPointerMove = (e) => {
-      if (!isDragging) return;
-      const dx = e.clientX - prevMousePos.x;
-      const dy = e.clientY - prevMousePos.y;
-      prevMousePos = { x: e.clientX, y: e.clientY };
+    let frameId;
+    let lastTime = performance.now();
+    let elapsed = 0;
+    const tgtPosVec = new THREE.Vector3();
+    const tgtLookVec = new THREE.Vector3();
 
-      spherical.theta -= dx * 0.006;
-      spherical.phi = Math.max(0.15, Math.min(Math.PI / 2 - 0.05, spherical.phi - dy * 0.006));
-    };
+    const animate = (now) => {
+      frameId = requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      elapsed += dt;
 
-    const onPointerUp = () => {
-      isDragging = false;
-    };
+      const st = stateRef.current;
+      const stageIdx = Math.max(0, Math.min(11, st.stage - 1));
+      const shot = STAGE_CAMERAS[stageIdx];
 
-    container.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
+      // Smooth video-editing fly-through camera
+      if (st.autoFollowCam) {
+        tgtPosVec.set(...shot.pos);
+        tgtLookVec.set(...shot.target);
+        camera.position.lerp(tgtPosVec, 0.075);
+        orbit.target.lerp(tgtLookVec, 0.075);
+        camera.fov += (shot.fov - camera.fov) * 0.075;
+        camera.updateProjectionMatrix();
+      }
+      orbit.update();
 
-    // 12. Animation Loop with Smooth Camera Transitions
-    let clock = new THREE.Clock();
+      // Highlight active cell ring on Station 3
+      const ac = Math.max(0, Math.min(7, st.activeCell || 0));
+      cellHighlightRing.position.set(-1.1 + ac * 0.50, 0.25, 0.2);
+      cellHighlightRing.scale.setScalar(1.0 + Math.sin(elapsed * 5) * 0.08);
+      cellFgMeshes.forEach((m, idx) => {
+        m.material.emissiveIntensity = idx === ac ? 0.45 + Math.sin(elapsed * 4) * 0.15 : 0.12;
+      });
 
-    const animate = () => {
-      threeRef.current.reqId = requestAnimationFrame(animate);
-      const delta = clock.getDelta();
-      const elapsed = clock.getElapsedTime();
+      // Glow Helical Charge Pump Coils during Stages 7-10
+      const pumpActive = st.stage >= 7 && st.stage <= 10;
+      pumpMat.emissiveIntensity = pumpActive ? 0.55 + Math.sin(elapsed * 7) * 0.25 : 0.12;
+      pumpCoils.forEach((coil, k) => {
+        coil.rotation.y = pumpActive ? elapsed * (1.2 + k * 0.4) : 0;
+      });
 
-      // Animate wavepacket
-      if (waveLine.visible) {
-        const arr = waveLine.geometry.attributes.position.array;
-        for (let i = 0; i < waveSegments; i++) {
-          const x = (i / waveSegments) * 1.6 - 0.8;
-          const y = Math.sin(x * 10 - elapsed * 5) * 0.06;
-          arr[i * 3] = x;
-          arr[i * 3 + 1] = y;
-          arr[i * 3 + 2] = 0;
+      // Animate Data Packets streaking from Phone -> UFS Controller -> NAND Array
+      busPackets.forEach((pkt) => {
+        pkt.userData.u = (pkt.userData.u + dt * pkt.userData.speed) % 1.0;
+        const xPos = -10.8 + pkt.userData.u * 14.5;
+        pkt.position.set(xPos, 0.24 + Math.sin(pkt.userData.u * Math.PI * 10 + elapsed * 4) * 0.04, pkt.userData.zLane);
+      });
+
+      // Animate Tunneling packets when Stage >= 9 (active at Stage 9/isTunnelling)
+      const activeTunnel = st.isTunnelling || st.stage === 9;
+      tunnelPackets.forEach((sp) => {
+        sp.visible = activeTunnel;
+        if (sp.visible) {
+          sp.userData.progress = (sp.userData.progress + dt * sp.userData.speed) % 1.0;
+          const t = sp.userData.progress;
+          sp.position.set(
+            sp.userData.bx + Math.sin(t * Math.PI * 4 + elapsed * 5) * 0.04,
+            0.54 + t * 0.44,
+            sp.userData.bz
+          );
+          sp.children[1].material.opacity = Math.sin(t * Math.PI) * 0.95;
         }
-        waveLine.geometry.attributes.position.needsUpdate = true;
-      }
+      });
 
-      // Animate trapped charge gentle float
-      if (chargeGroup.visible) {
-        chargeParticles.forEach((p) => {
-          p.position.y = p.userData.baseY + Math.sin(elapsed * p.userData.speed + p.userData.phase) * 0.015;
-        });
-      }
+      // Animate Trapped Charge Cloud inside Poly-1
+      const hasTrapped = st.stage >= 9 || st.storedChargeFc > 0.1;
+      const trapCount = st.stage >= 10 || st.isVerified ? 24 : st.stage === 9 ? 14 : 0;
+      nanoFgMat.emissiveIntensity = hasTrapped ? 0.32 : 0.10;
+      trappedSprites.forEach((tr, i) => {
+        tr.visible = i < trapCount;
+        if (tr.visible) {
+          tr.position.set(
+            tr.userData.bx + Math.cos(elapsed * 1.4 + tr.userData.phase) * 0.04,
+            0.94 + tr.userData.by + Math.sin(elapsed * 2.2 + tr.userData.phase) * 0.03,
+            tr.userData.bz + Math.sin(elapsed * 1.1 + tr.userData.phase) * 0.04
+          );
+        }
+      });
 
-      // Smooth camera interpolation
-      if (!isDragging) {
-        camera.position.lerp(threeRef.current.targetCamPos, 0.045);
-        threeRef.current.currentLookAt.lerp(threeRef.current.targetLookAt, 0.045);
-        camera.lookAt(threeRef.current.currentLookAt);
-      } else {
-        const x = threeRef.current.targetLookAt.x + spherical.radius * Math.sin(spherical.phi) * Math.sin(spherical.theta);
-        const y = threeRef.current.targetLookAt.y + spherical.radius * Math.cos(spherical.phi);
-        const z = threeRef.current.targetLookAt.z + spherical.radius * Math.sin(spherical.phi) * Math.cos(spherical.theta);
-        camera.position.set(x, y, z);
-        camera.lookAt(threeRef.current.targetLookAt);
-      }
+      // Animate Channel Carriers (drift right through when erased, bounce/pinch off when Stage >= 10!)
+      const pinched = st.stage >= 10 || st.isVerified;
+      chanCarriers.forEach((ch) => {
+        if (pinched) {
+          ch.userData.zProgress += dt * 0.85 * ch.userData.dir;
+          if (ch.userData.zProgress > 1) {
+            ch.userData.zProgress = 1;
+            ch.userData.dir = -1;
+          } else if (ch.userData.zProgress < 0) {
+            ch.userData.zProgress = 0;
+            ch.userData.dir = 1;
+          }
+          const zp = -0.9 + ch.userData.zProgress * 0.55;
+          ch.position.set(ch.userData.bx, 0.52, zp);
+          ch.material.map = glowAmber;
+        } else {
+          ch.userData.zProgress = (ch.userData.zProgress + dt * 0.72) % 1.0;
+          ch.position.set(ch.userData.bx, 0.52, -0.9 + ch.userData.zProgress * 1.8);
+          ch.material.map = glowGreen;
+        }
+      });
 
       renderer.render(scene, camera);
     };
 
-    animate();
-
-    threeRef.current.scene = scene;
-    threeRef.current.camera = camera;
-    threeRef.current.renderer = renderer;
-    threeRef.current.fieldLinesGroup = fieldLinesGroup;
-    threeRef.current.waveLine = waveLine;
-    threeRef.current.chargeGroup = chargeGroup;
-    threeRef.current.blockMeshes = blockMeshes;
-    threeRef.current.pageCellMeshes = pageCellMeshes;
-
-    // Resize handling
-    const onResize = () => {
-      if (!container || !renderer || !camera) return;
-      camera.aspect = container.clientWidth / container.clientHeight;
-      camera.updateProjectionMatrix();
-      renderer.setSize(container.clientWidth, container.clientHeight);
-    };
-    window.addEventListener('resize', onResize);
+    frameId = requestAnimationFrame(animate);
 
     return () => {
+      cancelAnimationFrame(frameId);
+      orbit.removeEventListener('start', onOrbitStart);
+      orbit.dispose();
       window.removeEventListener('resize', onResize);
-      container.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-      cancelAnimationFrame(threeRef.current.reqId);
+      cleanupEnv();
       renderer.dispose();
-      if (container.contains(renderer.domElement)) {
-        container.removeChild(renderer.domElement);
-      }
     };
   }, []);
 
-  // Update Visuals and Camera Target on Stage Change
-  useEffect(() => {
-    if (!threeRef.current.camera) return;
-
-    const { targetCamPos, targetLookAt, fieldLinesGroup, waveLine, chargeGroup, pageCellMeshes } = threeRef.current;
-
-    // Update active cell highlighting in Page Group
-    if (pageCellMeshes && pageCellMeshes.length > 0) {
-      pageCellMeshes.forEach((mesh, idx) => {
-        const isCurrent = idx === activeCell;
-        mesh.material.color.setHex(isCurrent ? 0x2563eb : 0x475569);
-        mesh.material.emissive.setHex(isCurrent ? 0x1d4ed8 : 0x000000);
-        mesh.material.emissiveIntensity = isCurrent ? 0.4 : 0.0;
-      });
-    }
-
-    // Camera viewpoints by stage
-    if (stage <= 5) {
-      // Stages 1–5: Broad view of system/pipeline
-      targetCamPos.set(0, 4.0, 7.5);
-      targetLookAt.set(0, 0.5, 0);
-      if (fieldLinesGroup) fieldLinesGroup.visible = false;
-      if (waveLine) waveLine.visible = false;
-      if (chargeGroup) chargeGroup.visible = false;
-    } else if (stage === 6) {
-      // Stage 6: Zoom into NAND Chip & Block 0
-      targetCamPos.set(-6, 3.2, 4.2);
-      targetLookAt.set(-6, 0.4, 0);
-      if (fieldLinesGroup) fieldLinesGroup.visible = false;
-      if (waveLine) waveLine.visible = false;
-      if (chargeGroup) chargeGroup.visible = false;
-    } else if (stage === 7) {
-      // Stage 7: Zoom into Wordline Page & 8 Memory Cells
-      targetCamPos.set(0, 2.2, 3.0);
-      targetLookAt.set(0, 0.3, 0);
-      if (fieldLinesGroup) fieldLinesGroup.visible = false;
-      if (waveLine) waveLine.visible = false;
-      if (chargeGroup) chargeGroup.visible = false;
-    } else if (stage === 8) {
-      // Stage 8: Zoom into Selected Memory Transistor Cross-Section
-      targetCamPos.set(6, 2.4, 3.8);
-      targetLookAt.set(6, 0.95, 0);
-      if (fieldLinesGroup) fieldLinesGroup.visible = false;
-      if (waveLine) waveLine.visible = false;
-      if (chargeGroup) chargeGroup.visible = false;
-    } else if (stage === 9) {
-      // Stage 9: Quantum Tunnelling (High Field & Wavepacket)
-      targetCamPos.set(6, 1.8, 2.8);
-      targetLookAt.set(6, 0.95, 0);
-      if (fieldLinesGroup) fieldLinesGroup.visible = true;
-      if (waveLine) waveLine.visible = true;
-      if (chargeGroup) chargeGroup.visible = false;
-    } else if (stage === 10) {
-      // Stage 10: Stored Charge in Floating Gate
-      targetCamPos.set(6, 1.8, 2.8);
-      targetLookAt.set(6, 1.05, 0);
-      if (fieldLinesGroup) fieldLinesGroup.visible = true;
-      if (waveLine) waveLine.visible = false;
-      if (chargeGroup) chargeGroup.visible = true;
-    } else if (stage >= 11) {
-      // Stages 11 & 12: Read Verification & File Saved
-      targetCamPos.set(6, 2.2, 3.4);
-      targetLookAt.set(6, 0.95, 0);
-      if (fieldLinesGroup) fieldLinesGroup.visible = false;
-      if (waveLine) waveLine.visible = false;
-      if (chargeGroup) chargeGroup.visible = true;
-    }
-  }, [stage, activeCell, targetBits]);
+  const currentShot = STAGE_CAMERAS[Math.max(0, Math.min(11, stage - 1))];
 
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%', borderRadius: '12px', overflow: 'hidden' }}>
-      <div ref={containerRef} style={{ width: '100%', height: '100%', cursor: 'grab' }} />
-
-      {/* 3D Scale Watermark HUD */}
+    <div
+      ref={wrapperRef}
+      style={{
+        position: isMaximized ? 'fixed' : 'relative',
+        inset: isMaximized ? 0 : 'auto',
+        zIndex: isMaximized ? 9999 : 1,
+        width: '100%',
+        height: isMaximized ? '100vh' : '100%',
+        background: '#ffffff',
+        display: 'flex',
+        flexDirection: 'column',
+      }}
+    >
+      {/* Top Camera Director Overlay Bar */}
       <div
         style={{
           position: 'absolute',
-          top: '12px',
-          right: '12px',
-          background: 'rgba(255, 255, 255, 0.92)',
-          backdropFilter: 'blur(8px)',
-          padding: '6px 12px',
-          borderRadius: '8px',
-          border: '1px solid var(--border-light)',
-          fontSize: '11px',
-          fontFamily: 'var(--font-mono)',
-          color: 'var(--text-main)',
-          pointerEvents: 'none',
-        }}
-      >
-        {stage <= 5 && '📍 SYSTEM SCALE · CONSUMER DEVICE & CHIP'}
-        {stage === 6 && '📍 MACRO SCALE · NAND DIE (6.5 × 8.2 mm) · BLOCK 0'}
-        {stage === 7 && '📍 MID SCALE · WORDLINE PAGE WL0 · 8 SLC CELLS'}
-        {stage === 8 && `📍 MICRO SCALE · TRANSISTOR CELL C${activeCell} CROSS-SECTION`}
-        {stage === 9 && '📍 QUANTUM SCALE · 9.0 nm SIO₂ TUNNEL OXIDE · E_OX = 1.02 GV/m'}
-        {stage === 10 && '📍 CHARGE SCALE · POLYSILICON FLOATING GATE · Q ≈ -24 aC'}
-        {stage >= 11 && '📍 READ/VERIFY SCALE · BITLINE SENSE COMPARATOR'}
-      </div>
-
-      <div
-        style={{
-          position: 'absolute',
-          bottom: '12px',
+          top: '10px',
           left: '12px',
-          fontSize: '10px',
-          color: 'var(--text-secondary)',
-          background: 'rgba(255, 255, 255, 0.8)',
-          padding: '3px 8px',
-          borderRadius: '4px',
+          right: '12px',
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'center',
           pointerEvents: 'none',
+          zIndex: 5,
         }}
       >
-        💡 Click & drag to rotate 3D view freely
+        <div
+          style={{
+            background: 'rgba(255,255,255,0.94)',
+            border: '1px solid #cbd5e1',
+            borderRadius: '8px',
+            padding: '5px 10px',
+            fontSize: '0.74rem',
+            fontWeight: 800,
+            color: '#000000',
+            pointerEvents: 'auto',
+          }}
+        >
+          🎥 {currentShot.label}
+        </div>
+        <div style={{ display: 'flex', gap: '6px', pointerEvents: 'auto' }}>
+          <button
+            type="button"
+            onClick={() => setAutoFollowCam(true)}
+            style={{
+              padding: '5px 10px',
+              borderRadius: '6px',
+              border: autoFollowCam ? '1px solid #0284c7' : '1px solid #cbd5e1',
+              background: '#ffffff',
+              color: '#000000',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            {autoFollowCam ? 'Auto-Track: ON' : 'Reset Director Cam'}
+          </button>
+          <button
+            type="button"
+            onClick={toggleMaximize}
+            style={{
+              padding: '5px 10px',
+              borderRadius: '6px',
+              border: '1px solid #000000',
+              background: '#ffffff',
+              color: '#000000',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              cursor: 'pointer',
+            }}
+          >
+            {isMaximized ? '🗗 EXIT' : '⛶ MAXIMIZE'}
+          </button>
+        </div>
       </div>
+
+      <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
     </div>
   );
 }

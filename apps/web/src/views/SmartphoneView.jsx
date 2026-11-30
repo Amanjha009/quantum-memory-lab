@@ -1,7 +1,40 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { storageStats } from '../core/storage.js';
 import { SAMPLE_PHOTOS, SAMPLE_DOCUMENTS } from '../core/phoneAssets.js';
 import Smartphone3DScene from '../components/Smartphone3DScene.jsx';
+
+const PHOTO_SAVE_PIPELINE_STEPS = [
+  {
+    step: 1,
+    title: '1. CMOS Pixel Sampling & Binary Encoding',
+    badge: 'BUFFERING BYTES',
+    detail: 'Optical RGB sensors encode pixel intensities into raw bytes (representative payload: 0x41 / 01000001).',
+  },
+  {
+    step: 2,
+    title: '2. OS VFS Inode & UFS 4.0 Controller DMA',
+    badge: 'FTL L2P MAPPING',
+    detail: 'Kernel Virtual File System allocates inode metadata; Flash Translation Layer assigns Block 0 · Page P00 + SECDED (8,4) parity.',
+  },
+  {
+    step: 3,
+    title: '3. 18V Dickson Charge Pump & ISPP Pulses',
+    badge: '14.0V ➔ 18.0V BOOST',
+    detail: 'On-chip charge pump multiplies 3.3V battery rail to high voltage staircase pulses along Word Line WL0.',
+  },
+  {
+    step: 4,
+    title: '4. Quantum Fowler–Nordheim Electron Tunneling',
+    badge: '9.0 nm SiO₂ BARRIER',
+    detail: 'Electric field >1.0 GV/m tilts oxide barrier; electron wavefunctions tunnel into isolated poly-Si floating gates.',
+  },
+  {
+    step: 5,
+    title: '5. Sense Verify & SHA-256 Commit Lock',
+    badge: 'VERIFIED ✓',
+    detail: 'Bit Line comparator verifies ΔVt ≥ 1.50V (State "0") and confirms byte-for-byte SHA-256 integrity.',
+  },
+];
 
 export default function SmartphoneView({
   powered = true,
@@ -27,6 +60,18 @@ export default function SmartphoneView({
   const [newDocName, setNewDocName] = useState('My_Notes.txt');
   const [newDocText, setNewDocText] = useState('Quantum memory stores information using electron wavefunctions.');
 
+  // Live Animated Photo-Save Theater State (0 = idle, 1..5 = animated sequence)
+  const [saveAnimStage, setSaveAnimStage] = useState(0);
+  const [savedAnimFile, setSavedAnimFile] = useState(null);
+
+  useEffect(() => {
+    if (saveAnimStage === 0 || saveAnimStage >= 5) return;
+    const timer = setTimeout(() => {
+      setSaveAnimStage((prev) => prev + 1);
+    }, 1150);
+    return () => clearTimeout(timer);
+  }, [saveAnimStage]);
+
   const stats = storageStats(model);
   const validFiles = model.files.filter((f) => f.status === 'valid');
   const deletedFiles = model.files.filter((f) => f.status === 'deleted');
@@ -37,7 +82,7 @@ export default function SmartphoneView({
   // Currently inspected file
   const activeFile = model.files.find((f) => f.id === selectedFileId) || photosList[0] || null;
 
-  // Handle saving a photo to flash storage
+  // Handle saving a photo to flash storage WITH peak-detail visual animation!
   const handleSavePhotoToFlash = (photo) => {
     if (onSave) {
       onSave(photo);
@@ -45,9 +90,11 @@ export default function SmartphoneView({
     if (onSelectFile) {
       onSelectFile(photo.id);
     }
+    setSavedAnimFile(photo);
+    setSaveAnimStage(1);
   };
 
-  // Handle creating a new document inside the phone
+  // Handle creating a new document inside the phone WITH animation
   const handleCreateDocument = () => {
     if (!newDocName.trim()) return;
     const encoder = new TextEncoder();
@@ -67,6 +114,8 @@ export default function SmartphoneView({
     }
     setIsCreatingDoc(false);
     setViewingDoc(newDoc);
+    setSavedAnimFile(newDoc);
+    setSaveAnimStage(1);
   };
 
   return (
@@ -146,6 +195,7 @@ export default function SmartphoneView({
                 powered={powered}
                 activePhoto={viewingPhoto || activeFile}
                 activeTab={activeApp}
+                saveAnimStage={saveAnimStage}
               />
             </div>
           ) : (
@@ -807,8 +857,170 @@ export default function SmartphoneView({
           </div>
         </div>
 
-        {/* RIGHT COLUMN: Educational Storage Continuum & FTL Bridge */}
+        {/* RIGHT COLUMN: Live Animated Photo-Save Theater & Storage Continuum */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
+
+          {/* LIVE ANIMATED PHOTO-TO-ELECTRON SAVE THEATER */}
+          {(saveAnimStage > 0 || savedAnimFile || activeFile) && (
+            <div
+              className="glass-panel"
+              style={{
+                padding: '22px 24px',
+                borderRadius: '12px',
+                border: saveAnimStage > 0 ? '2px solid #0284C7' : '1px solid #CBD5E1',
+                background: '#FFFFFF',
+                boxShadow: saveAnimStage > 0 ? '0 10px 30px rgba(2, 132, 199, 0.12)' : 'var(--shadow-sm)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
+                <div>
+                  <span className="qml-badge qml-badge-cyan">
+                    {saveAnimStage > 0 && saveAnimStage < 5 ? '● LIVE QUANTUM WRITE SEQUENCE' : saveAnimStage === 5 ? '✓ PHOTO COMMITTED TO NAND' : 'PHOTO-TO-ELECTRON ANIMATION'}
+                  </span>
+                  <h2 style={{ fontSize: '18px', fontWeight: 800, color: '#000000', margin: '6px 0 0' }}>
+                    {(savedAnimFile || activeFile)?.title || (savedAnimFile || activeFile)?.name || 'Selected Photograph'} ➔ Quantum Floating Gate
+                  </h2>
+                </div>
+
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <button
+                    onClick={() => {
+                      setSavedAnimFile(viewingPhoto || activeFile);
+                      setSaveAnimStage(1);
+                    }}
+                    className="qml-btn qml-btn-primary"
+                    style={{ fontSize: '11px', padding: '6px 12px' }}
+                  >
+                    {saveAnimStage > 0 ? '↺ REPLAY SAVE ANIMATION' : '▶ ANIMATE PHOTO SAVE'}
+                  </button>
+                </div>
+              </div>
+
+              {/* 5-Stage Visual Pipeline Strip */}
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: '6px', marginBottom: '16px' }}>
+                {PHOTO_SAVE_PIPELINE_STEPS.map((st) => {
+                  const isDone = saveAnimStage > st.step;
+                  const isCurrent = saveAnimStage === st.step;
+                  return (
+                    <button
+                      key={st.step}
+                      onClick={() => setSaveAnimStage(st.step)}
+                      style={{
+                        padding: '8px 6px',
+                        borderRadius: '8px',
+                        border: isCurrent ? '2px solid #000000' : isDone ? '1.5px solid #16A34A' : '1px solid #E2E8F0',
+                        background: isCurrent ? '#EFF6FF' : isDone ? '#ECFDF5' : '#F8FAFC',
+                        textAlign: 'left',
+                        cursor: 'pointer',
+                        transition: 'all 0.2s ease',
+                      }}
+                    >
+                      <div style={{ fontSize: '9px', fontFamily: 'var(--font-mono)', fontWeight: 800, color: isDone ? '#15803D' : isCurrent ? '#0369A1' : '#475569' }}>
+                        STEP {st.step} {isDone ? '✓' : ''}
+                      </div>
+                      <div style={{ fontSize: '10px', fontWeight: 700, color: '#000000', marginTop: '2px', lineHeight: 1.25 }}>
+                        {st.title.split('. ')[1]}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Dynamic Peak-Detail Visual Stage Viewport */}
+              {saveAnimStage > 0 && (
+                <div
+                  style={{
+                    background: '#F8FAFC',
+                    border: '1px solid #CBD5E1',
+                    borderRadius: '10px',
+                    padding: '16px',
+                    marginBottom: '12px',
+                    animation: 'fadeIn 0.25s ease',
+                  }}
+                >
+                  <div style={{ display: 'grid', gridTemplateColumns: '130px 1fr', gap: '16px', alignItems: 'center' }}>
+                    {/* Animated Photo Scan Thumbnail */}
+                    <div style={{ position: 'relative', width: '130px', height: '105px', borderRadius: '8px', overflow: 'hidden', border: '1.5px solid #000000', background: '#0f172a' }}>
+                      {(savedAnimFile || activeFile)?.preview ? (
+                        <img
+                          src={(savedAnimFile || activeFile).preview}
+                          alt="Saving"
+                          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                        />
+                      ) : (
+                        <div style={{ width: '100%', height: '100%', display: 'grid', placeItems: 'center', color: '#FFFFFF', fontSize: '11px', fontFamily: 'var(--font-mono)' }}>
+                          BINARY STREAM
+                        </div>
+                      )}
+                      {saveAnimStage === 1 && (
+                        <div
+                          style={{
+                            position: 'absolute',
+                            left: 0,
+                            right: 0,
+                            height: '4px',
+                            background: '#38BDF8',
+                            boxShadow: '0 0 10px #38BDF8',
+                            animation: 'scanlineSweep 1.1s infinite ease-in-out',
+                          }}
+                        />
+                      )}
+                    </div>
+
+                    {/* Active Step Explanation + Hardware Telemetry */}
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+                        <strong style={{ fontSize: '14px', color: '#000000' }}>
+                          {PHOTO_SAVE_PIPELINE_STEPS[saveAnimStage - 1]?.title}
+                        </strong>
+                        <span className="qml-badge qml-badge-emerald">
+                          {PHOTO_SAVE_PIPELINE_STEPS[saveAnimStage - 1]?.badge}
+                        </span>
+                      </div>
+                      <p style={{ fontSize: '12px', color: '#111827', margin: '0 0 10px 0', lineHeight: 1.5 }}>
+                        {PHOTO_SAVE_PIPELINE_STEPS[saveAnimStage - 1]?.detail}
+                      </p>
+
+                      {/* Animated 8-Cell Quantum Bit Lock Grid */}
+                      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: '5px' }}>
+                        {'01000001'.split('').map((bit, idx) => {
+                          const isProgrammed = bit === '0' && saveAnimStage >= 4;
+                          const isVerified = saveAnimStage === 5;
+                          return (
+                            <div
+                              key={idx}
+                              style={{
+                                background: isVerified ? '#ECFDF5' : isProgrammed ? '#EFF6FF' : '#FFFFFF',
+                                border: `1.5px solid ${isVerified ? '#16A34A' : isProgrammed ? '#1D4ED8' : '#CBD5E1'}`,
+                                borderRadius: '5px',
+                                padding: '4px 2px',
+                                textAlign: 'center',
+                                fontFamily: 'var(--font-mono)',
+                                transition: 'all 0.25s ease',
+                              }}
+                            >
+                              <div style={{ fontSize: '8px', color: '#475569' }}>C{idx}</div>
+                              <div style={{ fontSize: '13px', fontWeight: 800, color: '#000000' }}>{bit}</div>
+                              <div style={{ height: '3px', width: '80%', margin: '2px auto 0', background: '#E2E8F0', borderRadius: '2px', overflow: 'hidden' }}>
+                                <div
+                                  style={{
+                                    height: '100%',
+                                    width: isProgrammed ? '88%' : '20%',
+                                    background: isProgrammed ? '#D97706' : '#94A3B8',
+                                    transition: 'width 0.5s ease',
+                                  }}
+                                />
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
 
           {/* Active File Inspection Card */}
           <div

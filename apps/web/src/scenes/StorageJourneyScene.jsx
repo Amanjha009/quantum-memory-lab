@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import * as THREE from 'three';
+import { setupStudioEnvironment } from '../core/threeStudio.js';
+import FullscreenViewport from '../components/FullscreenViewport.jsx';
 
 // 5 PHYSICAL STAGES DEFINITIONS
 export const JOURNEY_STAGES = [
@@ -106,7 +108,7 @@ export default function StorageJourneyScene({ onOpenQuantumLab, onReturnToPhone 
   const [isPlaying, setIsPlaying] = useState(false);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
   const [presentationMode, setPresentationMode] = useState('learning'); // 'learning' | 'advanced'
-  
+
   // Ref for Three.js state
   const threeRef = useRef({
     scene: null,
@@ -130,8 +132,7 @@ export default function StorageJourneyScene({ onOpenQuantumLab, onReturnToPhone 
 
     // 1. Scene & Camera
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xf5f6f4); // Light neutral scientific workspace
-    scene.fog = new THREE.FogExp2(0xf5f6f4, 0.025);
+    scene.background = new THREE.Color(0xffffff); // Pure white scientific studio
 
     const camera = new THREE.PerspectiveCamera(
       42,
@@ -143,15 +144,17 @@ export default function StorageJourneyScene({ onOpenQuantumLab, onReturnToPhone 
     camera.lookAt(-10, 0.5, 0);
 
     // 2. Renderer
-    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false });
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.05;
+    renderer.toneMappingExposure = 1.06;
     container.appendChild(renderer.domElement);
+
+    const disposeEnv = setupStudioEnvironment(scene, renderer, 0.85);
 
     // 3. Lighting - Clean Natural Scientific Laboratory
     const ambientLight = new THREE.AmbientLight(0xffffff, 1.2);
@@ -228,15 +231,15 @@ export default function StorageJourneyScene({ onOpenQuantumLab, onReturnToPhone 
     // Phone body: extruded rounded shape
     const pShape = new THREE.Shape();
     const pw = 2.1, ph = 3.8, pr = 0.28;
-    pShape.moveTo(-pw/2 + pr, -ph/2);
-    pShape.lineTo(pw/2 - pr, -ph/2);
-    pShape.quadraticCurveTo(pw/2, -ph/2, pw/2, -ph/2 + pr);
-    pShape.lineTo(pw/2, ph/2 - pr);
-    pShape.quadraticCurveTo(pw/2, ph/2, pw/2 - pr, ph/2);
-    pShape.lineTo(-pw/2 + pr, ph/2);
-    pShape.quadraticCurveTo(-pw/2, ph/2, -pw/2, ph/2 - pr);
-    pShape.lineTo(-pw/2, -ph/2 + pr);
-    pShape.quadraticCurveTo(-pw/2, -ph/2, -pw/2 + pr, -ph/2);
+    pShape.moveTo(-pw / 2 + pr, -ph / 2);
+    pShape.lineTo(pw / 2 - pr, -ph / 2);
+    pShape.quadraticCurveTo(pw / 2, -ph / 2, pw / 2, -ph / 2 + pr);
+    pShape.lineTo(pw / 2, ph / 2 - pr);
+    pShape.quadraticCurveTo(pw / 2, ph / 2, pw / 2 - pr, ph / 2);
+    pShape.lineTo(-pw / 2 + pr, ph / 2);
+    pShape.quadraticCurveTo(-pw / 2, ph / 2, -pw / 2, ph / 2 - pr);
+    pShape.lineTo(-pw / 2, -ph / 2 + pr);
+    pShape.quadraticCurveTo(-pw / 2, -ph / 2, -pw / 2 + pr, -ph / 2);
 
     const phoneBody = new THREE.Mesh(
       new THREE.ExtrudeGeometry(pShape, { depth: 0.18, bevelEnabled: true, bevelSegments: 3, bevelSize: 0.02, bevelThickness: 0.02 }),
@@ -568,7 +571,7 @@ export default function StorageJourneyScene({ onOpenQuantumLab, onReturnToPhone 
 
     // 7. THE MOVING DATA PACKET (Violet/Cyan Energy Sphere)
     const packetGroup = new THREE.Group();
-    
+
     // Core photon/electron sphere
     const packetCore = new THREE.Mesh(
       new THREE.SphereGeometry(0.18, 24, 24),
@@ -659,19 +662,23 @@ export default function StorageJourneyScene({ onOpenQuantumLab, onReturnToPhone 
     animate();
 
     // 10. RESIZE HANDLER
-    const handleResize = () => {
+    const ro = new ResizeObserver(() => {
       if (!container || !renderer || !camera) return;
-      camera.aspect = container.clientWidth / container.clientHeight;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w <= 0 || h <= 0) return;
+      camera.aspect = w / h;
       camera.updateProjectionMatrix();
-      renderer.setSize(container.clientWidth, container.clientHeight);
-    };
-    window.addEventListener('resize', handleResize);
+      renderer.setSize(w, h);
+    });
+    ro.observe(container);
 
     // CLEANUP
     return () => {
-      window.removeEventListener('resize', handleResize);
+      ro.disconnect();
       renderer.domElement.removeEventListener('click', handleCanvasClick);
       cancelAnimationFrame(threeRef.current.reqId);
+      disposeEnv();
       renderer.dispose();
       if (container.contains(renderer.domElement)) {
         container.removeChild(renderer.domElement);
@@ -730,7 +737,7 @@ export default function StorageJourneyScene({ onOpenQuantumLab, onReturnToPhone 
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', maxWidth: '1600px', margin: '0 auto' }}>
-      
+
       {/* Header & Sub-Navigation */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '12px' }}>
         <div>
@@ -803,16 +810,15 @@ export default function StorageJourneyScene({ onOpenQuantumLab, onReturnToPhone 
       </div>
 
       {/* Main 3D Canvas Container */}
-      <div
+      <FullscreenViewport
+        height="520px"
+        buttonTop="16px"
+        buttonRight="16px"
         style={{
-          position: 'relative',
-          width: '100%',
-          height: '520px',
           borderRadius: '16px',
-          overflow: 'hidden',
           border: '1px solid var(--border-light)',
           boxShadow: '0 10px 30px rgba(0,0,0,0.06)',
-          background: '#f5f6f4',
+          background: '#FFFFFF',
         }}
       >
         <div ref={containerRef} style={{ width: '100%', height: '100%', cursor: 'grab' }} />
@@ -965,15 +971,17 @@ export default function StorageJourneyScene({ onOpenQuantumLab, onReturnToPhone 
             bottom: '16px',
             right: '16px',
             fontSize: '11px',
-            color: 'var(--text-secondary)',
-            background: 'rgba(255, 255, 255, 0.8)',
+            color: '#000000',
+            fontWeight: 600,
+            background: 'rgba(255, 255, 255, 0.92)',
+            border: '1px solid #CBD5E1',
             padding: '4px 8px',
             borderRadius: '6px',
           }}
         >
           💡 Click any component in 3D to inspect
         </div>
-      </div>
+      </FullscreenViewport>
 
       {/* STAGE EDUCATIONAL EXPLANATION CARDS (Structured Scientific Breakdown) */}
       <div

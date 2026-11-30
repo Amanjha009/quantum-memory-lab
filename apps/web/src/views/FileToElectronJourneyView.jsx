@@ -136,7 +136,7 @@ export default function FileToElectronJourneyView({
 
   return (
     <div style={{ maxWidth: '1600px', margin: '0 auto', padding: '16px 24px 60px' }}>
-      
+
       {/* Top Header & Educational Mission */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '16px', marginBottom: '16px' }}>
         <div>
@@ -269,13 +269,13 @@ export default function FileToElectronJourneyView({
       >
         {/* LEFT VIEWPORT: Dedicated visual representation based on current stage */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          
-          {/* Main Visual Display Container */}
+
+          {/* Main Continuous 12-Stage 3D Cinema Viewport */}
           <div
             className="glass-panel"
             style={{
               position: 'relative',
-              height: '460px',
+              height: '500px',
               borderRadius: '14px',
               overflow: 'hidden',
               background: '#FFFFFF',
@@ -283,259 +283,149 @@ export default function FileToElectronJourneyView({
               boxShadow: '0 8px 24px rgba(0,0,0,0.06)',
             }}
           >
-            {/* VIEW A: Stages 1 to 5 (Photograph, Pixel Loupe, File Bytes, VFS, Controller) */}
-            {currentStageIndex === 0 && (
-              <div style={{ width: '100%', height: '100%', display: 'flex', flexDirection: 'column', padding: '16px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                  <div style={{ fontWeight: 800, fontSize: '15px' }}>{photo.title} ({photo.dimensions})</div>
-                  <span className="qml-badge qml-badge-cyan">CMOS Pixel Array</span>
+            <FileJourney3DScene
+              stage={currentStageIndex + 1}
+              activeCell={activeCellIdx}
+              targetBits={targetBits}
+              pulseIndex={isppResult.pulses.length}
+              isTunnelling={currentStageIndex === 8}
+              isVerified={currentStageIndex >= 9}
+              storedChargeFc={currentStageIndex >= 9 ? isppResult.chargeFc : 0}
+              photo={photo}
+            />
+          </div>
+
+          {/* Live Stage 1 to 5 Interactive Digital Data Sub-Panel */}
+          {currentStageIndex === 0 && (
+            <div className="glass-panel" style={{ width: '100%', display: 'flex', flexDirection: 'column', padding: '16px', background: '#FFFFFF', color: '#000000' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                <div style={{ fontWeight: 800, fontSize: '15px' }}>{photo.title} ({photo.dimensions})</div>
+                <span className="qml-badge qml-badge-cyan">CMOS Pixel Array</span>
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.4fr', gap: '16px', alignItems: 'center' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '8px' }}>
+                  <img
+                    src={photo.preview}
+                    alt={photo.title}
+                    style={{ maxWidth: '100%', maxHeight: '140px', objectFit: 'contain', borderRadius: '6px' }}
+                  />
                 </div>
 
-                <div style={{ flex: 1, display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '16px', alignItems: 'center', overflow: 'hidden' }}>
-                  <div style={{ height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#0a0d14', borderRadius: '10px', padding: '8px' }}>
-                    <img
-                      src={photo.preview}
-                      alt={photo.title}
-                      style={{ maxWidth: '100%', maxHeight: '320px', objectFit: 'contain', borderRadius: '6px' }}
+                <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '10px', padding: '12px' }}>
+                  <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontWeight: 700, color: '#0284c7', marginBottom: '4px' }}>
+                    OPTICAL SENSOR PIXEL SAMPLING · (X: {selectedPixel.x}, Y: {selectedPixel.y})
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '8px 0' }}>
+                    <div
+                      style={{
+                        width: '38px',
+                        height: '38px',
+                        borderRadius: '8px',
+                        background: `rgb(${selectedPixel.r}, ${selectedPixel.g}, ${selectedPixel.b})`,
+                        border: '2px solid #000000',
+                      }}
                     />
-                  </div>
-
-                  {/* Pixel Loupe Magnifier */}
-                  <div style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-light)', borderRadius: '10px', padding: '16px' }}>
-                    <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                      OPTICAL SENSOR PIXEL SAMPLING
+                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', color: '#000000' }}>
+                      <div>R: <strong style={{ color: '#dc2626' }}>{selectedPixel.r}</strong> ({selectedPixel.r.toString(2).padStart(8, '0')})</div>
+                      <div>G: <strong style={{ color: '#16a34a' }}>{selectedPixel.g}</strong> ({selectedPixel.g.toString(2).padStart(8, '0')})</div>
+                      <div>B: <strong style={{ color: '#2563eb' }}>{selectedPixel.b}</strong> ({selectedPixel.b.toString(2).padStart(8, '0')})</div>
                     </div>
-                    <div style={{ fontSize: '13px', fontWeight: 700, marginBottom: '6px' }}>
-                      Sample Pixel at (X: {selectedPixel.x}, Y: {selectedPixel.y}):
-                    </div>
-
-                    <div style={{ display: 'flex', alignItems: 'center', gap: '12px', margin: '12px 0' }}>
-                      <div
-                        style={{
-                          width: '42px',
-                          height: '42px',
-                          borderRadius: '8px',
-                          background: `rgb(${selectedPixel.r}, ${selectedPixel.g}, ${selectedPixel.b})`,
-                          border: '2px solid #FFFFFF',
-                          boxShadow: '0 2px 8px rgba(0,0,0,0.15)',
-                        }}
-                      />
-                      <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px' }}>
-                        <div>R: <strong style={{ color: '#dc2626' }}>{selectedPixel.r}</strong> ({selectedPixel.r.toString(2).padStart(8, '0')})</div>
-                        <div>G: <strong style={{ color: '#16a34a' }}>{selectedPixel.g}</strong> ({selectedPixel.g.toString(2).padStart(8, '0')})</div>
-                        <div>B: <strong style={{ color: '#2563eb' }}>{selectedPixel.b}</strong> ({selectedPixel.b.toString(2).padStart(8, '0')})</div>
-                      </div>
-                    </div>
-
-                    <p style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
-                      Each photodiode converts incident photons into electrons. An ADC measures the analog charge and quantizes it into an 8-bit integer between 0 and 255.
-                    </p>
                   </div>
-                </div>
-              </div>
-            )}
-
-            {currentStageIndex === 1 && (
-              <div style={{ width: '100%', height: '100%', padding: '18px', display: 'flex', flexDirection: 'column' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
-                  <div style={{ fontWeight: 800, fontSize: '15px' }}>File Container Format & Byte Stream</div>
-                  <span className="qml-badge qml-badge-violet">{photo.name}</span>
-                </div>
-
-                <div
-                  style={{
-                    background: '#0f172a',
-                    color: '#e2e8f0',
-                    borderRadius: '8px',
-                    padding: '14px',
-                    fontFamily: 'var(--font-mono)',
-                    fontSize: '11px',
-                    lineHeight: 1.6,
-                    overflowY: 'auto',
-                    flex: 1,
-                  }}
-                >
-                  <div style={{ color: '#38bdf8', marginBottom: '8px' }}>
-                    // RAW FILE BYTE STREAM DUMP (HEX OFFSET · BYTES · ASCII)
-                  </div>
-                  <div>00000000: 3C 73 76 67 20 78 6D 6C 6E 73 3D 22 68 74 74 70  | &lt;svg xmlns="http |</div>
-                  <div>00000010: 3A 2F 2F 77 77 77 2E 77 33 2E 6F 72 67 2F 32 30  | ://www.w3.org/20 |</div>
-                  <div style={{ background: 'rgba(37, 99, 235, 0.3)', padding: '2px 4px', borderRadius: '4px' }}>
-                    00000020: 30 30 2F 73 76 67 22 20 <strong style={{ color: '#f59e0b' }}>41</strong> 6C 70 69 6E 65 20 53  | 00/svg" Alpine S | ➔ Representative Byte 0x41
-                  </div>
-                  <div>00000030: 75 6E 72 69 73 65 20 50 68 6F 74 6F 67 72 61 70  | unrise Photograp |</div>
-                  <div>00000040: 68 79 20 4E 4F 4E 2D 56 4F 4C 41 54 49 4C 45 20  | hy NON-VOLATILE  |</div>
-                </div>
-
-                <div style={{ marginTop: '10px', fontSize: '11px', color: 'var(--text-secondary)' }}>
-                  📌 <em>Educational Model Note:</em> A real 2.4 MB photo spans 150+ NAND pages. Here we trace the first representative byte stream down to individual quantum wavepackets and electrons.
-                </div>
-              </div>
-            )}
-
-            {currentStageIndex === 2 && (
-              <div style={{ width: '100%', height: '100%', padding: '20px', display: 'flex', flexDirection: 'column' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                  <div style={{ fontWeight: 800, fontSize: '15px' }}>Bit-by-Bit Logic Level Breakdown</div>
-                  <span className="qml-badge qml-badge-cyan">Byte: 0x41 (ASCII 'A')</span>
-                </div>
-
-                <div style={{ fontSize: '12px', color: 'var(--text-secondary)', marginBottom: '16px' }}>
-                  Click on any of the 8 bits below to inspect its memory cell assignment and required quantum tunneling action:
-                </div>
-
-                {/* 8 Bits Interactive Selector */}
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: '10px', marginBottom: '20px' }}>
-                  {targetBits.split('').map((bit, idx) => {
-                    const isSelected = activeCellIdx === idx;
-                    const requiresElectrons = bit === '0';
-                    return (
-                      <div
-                        key={idx}
-                        onClick={() => setActiveCellIdx(idx)}
-                        style={{
-                          background: isSelected ? '#2563eb' : requiresElectrons ? 'rgba(37, 99, 235, 0.08)' : 'var(--bg-elevated)',
-                          border: isSelected ? '2px solid #2563eb' : requiresElectrons ? '1px solid #bfdbfe' : '1px solid var(--border-light)',
-                          color: isSelected ? '#FFFFFF' : 'var(--text-main)',
-                          borderRadius: '8px',
-                          padding: '14px 6px',
-                          textAlign: 'center',
-                          cursor: 'pointer',
-                          transition: 'all 0.15s ease',
-                        }}
-                      >
-                        <div style={{ fontSize: '10px', fontFamily: 'var(--font-mono)', opacity: 0.8 }}>Bit {7 - idx}</div>
-                        <div style={{ fontSize: '26px', fontWeight: 800, fontFamily: 'var(--font-mono)', margin: '4px 0' }}>
-                          {bit}
-                        </div>
-                        <div style={{ fontSize: '9px', fontWeight: 700, color: isSelected ? '#e0f2fe' : requiresElectrons ? '#2563eb' : '#64748b' }}>
-                          Cell {idx}
-                        </div>
-                      </div>
-                    );
-                  })}
-                </div>
-
-                {/* Active Bit Detail Box */}
-                <div style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-light)', borderRadius: '10px', padding: '16px' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '6px' }}>
-                    <strong style={{ fontSize: '13px' }}>
-                      Selected: Bit {7 - activeCellIdx} ➔ Value: "{targetBits[activeCellIdx]}" ➔ Memory Transistor C{activeCellIdx}
-                    </strong>
-                    <span className={`qml-badge ${targetBits[activeCellIdx] === '0' ? 'qml-badge-emerald' : 'qml-badge-cyan'}`}>
-                      {targetBits[activeCellIdx] === '0' ? 'Requires Electron Injection' : 'Remains Erased (No Electrons)'}
-                    </span>
-                  </div>
-                  <p style={{ fontSize: '12px', color: 'var(--text-secondary)', lineHeight: 1.5, margin: 0 }}>
-                    {targetBits[activeCellIdx] === '0'
-                      ? 'Because this bit is "0", the UFS controller must apply a 14.5V Fowler–Nordheim pulse to inject negative electrons into the floating gate, raising threshold voltage Vt above 1.50V.'
-                      : 'Because this bit is "1", this memory transistor will NOT receive tunneling electrons. It stays in the erased state with threshold voltage Vt = 0.45V.'}
+                  <p style={{ fontSize: '11px', color: '#000000', lineHeight: 1.45, margin: 0 }}>
+                    Each photodiode converts photons into analog voltage quantized into an 8-bit integer per color channel.
                   </p>
                 </div>
               </div>
-            )}
+            </div>
+          )}
 
-            {currentStageIndex === 3 && (
-              <div style={{ width: '100%', height: '100%', padding: '20px', display: 'flex', flexDirection: 'column' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                  <div style={{ fontWeight: 800, fontSize: '15px' }}>Kernel VFS Inode & Logical Cluster Allocator</div>
-                  <span className="qml-badge qml-badge-violet">Virtual File System</span>
-                </div>
-
-                <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: '16px', flex: 1 }}>
-                  {/* Inode Record */}
-                  <div style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-light)', borderRadius: '10px', padding: '16px' }}>
-                    <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                      VFS INODE RECORD DESCRIPTOR
-                    </div>
-                    <div style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', lineHeight: 1.7 }}>
-                      <div>INODE_ID: <strong>#4096 (POSIX Regular File)</strong></div>
-                      <div>FILE_NAME: <strong>{photo.name}</strong></div>
-                      <div>FILE_SIZE: <strong>{photo.sizeBytes} Bytes</strong></div>
-                      <div>PERMISSIONS: <strong>-rw-r--r-- (0644)</strong></div>
-                      <div>TIMESTAMPS: <strong>Modified Today, 09:15:02</strong></div>
-                      <div>LBA_SPAN: <strong>LBA 0x00 – LBA 0x01 (2 Clusters)</strong></div>
-                    </div>
-                  </div>
-
-                  {/* LBA Mapping Pipeline */}
-                  <div style={{ background: '#f8fafc', border: '1px solid var(--border-light)', borderRadius: '10px', padding: '16px', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-                    <div style={{ fontSize: '11px', fontWeight: 700, color: '#2563eb', marginBottom: '6px' }}>
-                      VFS WRITE PIPELINE
-                    </div>
-                    <div style={{ fontSize: '12px', lineHeight: 1.6, color: 'var(--text-main)' }}>
-                      1. Inode created in RAM buffer<br/>
-                      2. Logical 256-byte clusters assigned<br/>
-                      3. Kernel driver queues DMA request<br/>
-                      4. Dispatched to UFS HCI Controller ASIC
-                    </div>
-                  </div>
-                </div>
+          {currentStageIndex === 1 && (
+            <div className="glass-panel" style={{ width: '100%', padding: '16px', display: 'flex', flexDirection: 'column', background: '#FFFFFF', color: '#000000' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
+                <div style={{ fontWeight: 800, fontSize: '14px' }}>File Container Format & Byte Stream</div>
+                <span className="qml-badge qml-badge-violet">{photo.name}</span>
               </div>
-            )}
-
-            {currentStageIndex === 4 && (
-              <div style={{ width: '100%', height: '100%', padding: '20px', display: 'flex', flexDirection: 'column' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
-                  <div style={{ fontWeight: 800, fontSize: '15px' }}>UFS Controller Flash Translation Layer (FTL)</div>
-                  <span className="qml-badge qml-badge-cyan">ASIC Translation Table</span>
+              <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', color: '#000000', borderRadius: '8px', padding: '10px', fontFamily: 'var(--font-mono)', fontSize: '11px', lineHeight: 1.55 }}>
+                <div>00000000: 3C 73 76 67 20 78 6D 6C 6E 73 3D 22 68 74 74 70 | &lt;svg xmlns="http</div>
+                <div style={{ background: '#dbeafe', padding: '2px 4px', borderRadius: '4px', fontWeight: 700 }}>
+                  00000020: 30 30 2F 73 76 67 22 20 <strong style={{ color: '#b45309' }}>41</strong> 6C 70 69 6E 65 20 53 | Byte 0x41 ('A')
                 </div>
-
-                <div style={{ background: 'var(--bg-elevated)', border: '1px solid var(--border-light)', borderRadius: '10px', padding: '16px', marginBottom: '14px' }}>
-                  <div style={{ fontSize: '11px', fontFamily: 'var(--font-mono)', fontWeight: 700, color: 'var(--text-secondary)', marginBottom: '8px' }}>
-                    FTL LOGICAL-TO-PHYSICAL (L2P) MAPPING TABLE
-                  </div>
-                  <table style={{ width: '100%', fontSize: '11px', fontFamily: 'var(--font-mono)', borderCollapse: 'collapse' }}>
-                    <thead>
-                      <tr style={{ borderBottom: '1px solid var(--border-medium)', textAlign: 'left', color: 'var(--text-secondary)' }}>
-                        <th style={{ padding: '6px' }}>LOGICAL LBA</th>
-                        <th style={{ padding: '6px' }}>PHYSICAL DIE</th>
-                        <th style={{ padding: '6px' }}>BLOCK</th>
-                        <th style={{ padding: '6px' }}>PAGE</th>
-                        <th style={{ padding: '6px' }}>ECC CODE</th>
-                        <th style={{ padding: '6px' }}>STATUS</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      <tr style={{ background: 'rgba(37, 99, 235, 0.08)', fontWeight: 700, color: '#2563eb' }}>
-                        <td style={{ padding: '8px 6px' }}>LBA 0x0000</td>
-                        <td style={{ padding: '8px 6px' }}>Die 0</td>
-                        <td style={{ padding: '8px 6px' }}>Block 0</td>
-                        <td style={{ padding: '8px 6px' }}>Page P00</td>
-                        <td style={{ padding: '8px 6px' }}>SECDED (8,4)</td>
-                        <td style={{ padding: '8px 6px' }}>ALLOCATED</td>
-                      </tr>
-                      <tr style={{ color: 'var(--text-secondary)' }}>
-                        <td style={{ padding: '8px 6px' }}>LBA 0x0001</td>
-                        <td style={{ padding: '8px 6px' }}>Die 0</td>
-                        <td style={{ padding: '8px 6px' }}>Block 0</td>
-                        <td style={{ padding: '8px 6px' }}>Page P01</td>
-                        <td style={{ padding: '8px 6px' }}>SECDED (8,4)</td>
-                        <td style={{ padding: '8px 6px' }}>ALLOCATED</td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-
-                <div style={{ fontSize: '11px', color: 'var(--text-secondary)', lineHeight: 1.5 }}>
-                  💡 The FTL assigns free physical pages dynamically so write cycles are distributed evenly across the entire chip (wear leveling), preventing early device failure.
-                </div>
+                <div>00000030: 75 6E 72 69 73 65 20 50 68 6F 74 6F 67 72 61 70 | unrise Photograp</div>
               </div>
-            )}
+            </div>
+          )}
 
-            {/* VIEW B: Stages 6 to 12 (3D Interactive Three.js Scene) */}
-            {currentStageIndex >= 5 && (
-              <FileJourney3DScene
-                stage={currentStageIndex + 1}
-                activeCell={activeCellIdx}
-                targetBits={targetBits}
-                pulseIndex={isppResult.pulses.length}
-                isTunnelling={currentStageIndex === 8}
-                isVerified={currentStageIndex >= 9}
-                storedChargeFc={currentStageIndex >= 9 ? isppResult.chargeFc : 0}
-              />
-            )}
-          </div>
+          {currentStageIndex === 2 && (
+            <div className="glass-panel" style={{ width: '100%', padding: '16px', display: 'flex', flexDirection: 'column', background: '#FFFFFF', color: '#000000' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+                <div style={{ fontWeight: 800, fontSize: '14px' }}>Bit-by-Bit Logic Assignment (0x41 = 01000001)</div>
+                <span className="qml-badge qml-badge-cyan">Click Bit to Target Cell</span>
+              </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(8, 1fr)', gap: '8px' }}>
+                {targetBits.split('').map((bit, idx) => {
+                  const isSelected = activeCellIdx === idx;
+                  const requiresElectrons = bit === '0';
+                  return (
+                    <div
+                      key={idx}
+                      onClick={() => setActiveCellIdx(idx)}
+                      style={{
+                        background: isSelected ? '#000000' : requiresElectrons ? '#eff6ff' : '#f8fafc',
+                        border: isSelected ? '2px solid #0284c7' : '1px solid #cbd5e1',
+                        color: isSelected ? '#ffffff' : '#000000',
+                        borderRadius: '8px',
+                        padding: '8px 4px',
+                        textAlign: 'center',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ fontSize: '9px', fontFamily: 'var(--font-mono)' }}>b{7 - idx}</div>
+                      <div style={{ fontSize: '20px', fontWeight: 800, fontFamily: 'var(--font-mono)' }}>{bit}</div>
+                      <div style={{ fontSize: '9px', fontWeight: 700 }}>C{idx}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {currentStageIndex === 3 && (
+            <div className="glass-panel" style={{ width: '100%', padding: '16px', display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px', background: '#FFFFFF', color: '#000000' }}>
+              <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '10px', fontFamily: 'var(--font-mono)', fontSize: '11px' }}>
+                <div><strong>INODE:</strong> #4096 (POSIX Regular File)</div>
+                <div><strong>NAME:</strong> {photo.name} ({photo.sizeBytes} B)</div>
+                <div><strong>LBA:</strong> LBA 0x00 – LBA 0x01 (DMA Queue)</div>
+              </div>
+              <div style={{ background: '#f8fafc', border: '1px solid #cbd5e1', borderRadius: '8px', padding: '10px', fontSize: '11px', lineHeight: 1.5 }}>
+                Kernel VFS queues 256-byte page clusters over DMA directly into the UFS 4.0 Host Controller Interface visible in 3D above.
+              </div>
+            </div>
+          )}
+
+          {currentStageIndex === 4 && (
+            <div className="glass-panel" style={{ width: '100%', padding: '14px', background: '#FFFFFF', color: '#000000' }}>
+              <div style={{ fontWeight: 800, fontSize: '13px', marginBottom: '6px' }}>FTL Logical-to-Physical & SECDED (8,4) Parity Table</div>
+              <table style={{ width: '100%', fontSize: '11px', fontFamily: 'var(--font-mono)', borderCollapse: 'collapse' }}>
+                <thead>
+                  <tr style={{ borderBottom: '1px solid #cbd5e1', textAlign: 'left' }}>
+                    <th style={{ padding: '4px' }}>LBA</th>
+                    <th style={{ padding: '4px' }}>DIE / BLOCK / PAGE</th>
+                    <th style={{ padding: '4px' }}>ECC</th>
+                    <th style={{ padding: '4px' }}>STATE</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr style={{ background: '#eff6ff', fontWeight: 700 }}>
+                    <td style={{ padding: '5px 4px' }}>0x0000</td>
+                    <td style={{ padding: '5px 4px' }}>Die 0 · B0 · P00</td>
+                    <td style={{ padding: '5px 4px' }}>SECDED (8,4)</td>
+                    <td style={{ padding: '5px 4px' }}>ALLOCATED</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          )}
 
           {/* Sub-Panel: Synchronized Scientific Graph (Visible in Stages 9, 10, 11) */}
           {currentStageIndex >= 8 && currentStageIndex <= 10 && (
@@ -620,7 +510,7 @@ export default function FileToElectronJourneyView({
 
         {/* RIGHT COLUMN: EDUCATIONAL NARRATIVE & PLAYBACK CONTROLLER */}
         <div style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-          
+
           {/* Card 1: Stage Title & Subtitle */}
           <div className="glass-panel" style={{ padding: '20px', borderRadius: '12px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '8px' }}>
@@ -639,7 +529,7 @@ export default function FileToElectronJourneyView({
 
             {/* THREE MANDATORY EDUCATIONAL SECTIONS */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-              
+
               {/* SECTION 1: WHAT IS HAPPENING? */}
               <div style={{ background: 'var(--bg-elevated)', borderLeft: '4px solid #2563eb', padding: '10px 14px', borderRadius: '0 6px 6px 0' }}>
                 <div style={{ fontSize: '10px', fontFamily: 'var(--font-mono)', fontWeight: 800, color: '#2563eb', marginBottom: '2px' }}>

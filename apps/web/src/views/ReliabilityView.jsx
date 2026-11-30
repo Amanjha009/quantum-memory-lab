@@ -11,10 +11,10 @@ export default function ReliabilityView({
   onReadBlock,
 }) {
   const [activeSubTab, setActiveSubTab] = useState('endurance'); // 'endurance' | 'retention'
-  
+
   // Endurance state
   const [cyclesToAdd, setCyclesToAdd] = useState(250);
-  
+
   // Retention state
   const [years, setYears] = useState(5.0);
   const [temperatureK, setTemperatureK] = useState(300);
@@ -71,17 +71,17 @@ export default function ReliabilityView({
 
   return (
     <div style={{ maxWidth: '1440px', margin: '0 auto', padding: '24px 20px 80px' }}>
-      
+
       {/* Header */}
       <div style={{ marginBottom: '20px' }}>
         <div style={{ display: 'inline-flex', alignItems: 'center', gap: '8px', marginBottom: '6px' }}>
           <span className="qml-badge qml-badge-amber">MODULE 05 · DEVICE RELIABILITY</span>
           <span className="qml-badge qml-badge-cyan">ACCELERATED DEGRADATION MODELING</span>
         </div>
-        <h1 style={{ fontSize: '28px', fontWeight: 800, color: '#fff', margin: '0 0 6px 0' }}>
+        <h1 style={{ fontSize: '28px', fontWeight: 800, color: '#000000', margin: '0 0 6px 0' }}>
           Retention & Endurance Laboratory
         </h1>
-        <p style={{ color: 'var(--text-muted)', fontSize: '13px', margin: 0, maxWidth: '780px' }}>
+        <p style={{ color: '#1F2937', fontSize: '13px', margin: 0, maxWidth: '780px' }}>
           Explore the physical limits of non-volatile solid-state storage. Model tunnel oxide defect generation under repetitive
           Program/Erase (P/E) cycling stress, and calculate multi-year charge leakage using Arrhenius thermal activation.
         </p>
@@ -93,9 +93,9 @@ export default function ReliabilityView({
           onClick={() => setActiveSubTab('endurance')}
           className="qml-btn"
           style={{
-            background: activeSubTab === 'endurance' ? 'var(--cyan-500)' : 'var(--bg-elevated)',
-            color: activeSubTab === 'endurance' ? '#041017' : 'var(--text-muted)',
-            borderColor: activeSubTab === 'endurance' ? 'var(--cyan-400)' : 'var(--border-subtle)',
+            background: activeSubTab === 'endurance' ? '#000000' : '#FFFFFF',
+            color: activeSubTab === 'endurance' ? '#FFFFFF' : '#000000',
+            borderColor: activeSubTab === 'endurance' ? '#000000' : '#CBD5E1',
             padding: '10px 22px',
           }}
         >
@@ -105,9 +105,9 @@ export default function ReliabilityView({
           onClick={() => setActiveSubTab('retention')}
           className="qml-btn"
           style={{
-            background: activeSubTab === 'retention' ? 'var(--amber-500)' : 'var(--bg-elevated)',
-            color: activeSubTab === 'retention' ? '#041017' : 'var(--text-muted)',
-            borderColor: activeSubTab === 'retention' ? 'var(--amber-400)' : 'var(--border-subtle)',
+            background: activeSubTab === 'retention' ? '#000000' : '#FFFFFF',
+            color: activeSubTab === 'retention' ? '#FFFFFF' : '#000000',
+            borderColor: activeSubTab === 'retention' ? '#000000' : '#CBD5E1',
             padding: '10px 22px',
           }}
         >
@@ -125,10 +125,10 @@ export default function ReliabilityView({
         }}>
           {/* Controls */}
           <aside className="glass-panel" style={{ padding: '20px' }}>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', fontWeight: 700, color: 'var(--cyan-400)', textTransform: 'uppercase' }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', fontWeight: 700, color: '#0369A1', textTransform: 'uppercase' }}>
               CYCLING STRESS CONTROLS
             </span>
-            <div style={{ fontSize: '14px', fontWeight: 700, color: '#fff', margin: '4px 0 16px 0' }}>
+            <div style={{ fontSize: '14px', fontWeight: 700, color: '#000000', margin: '4px 0 16px 0' }}>
               Accelerated Program / Erase Stress
             </div>
 
@@ -185,10 +185,10 @@ export default function ReliabilityView({
           <div className="glass-panel" style={{ padding: '20px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <div>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--cyan-400)', fontWeight: 600 }}>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: '#0369A1', fontWeight: 700 }}>
                   THRESHOLD VOLTAGE DISTRIBUTIONS P(Vt)
                 </span>
-                <div style={{ fontSize: '15px', fontWeight: 700, color: '#fff' }}>
+                <div style={{ fontSize: '15px', fontWeight: 700, color: '#000000' }}>
                   Distribution Widening & Read Window Collapse
                 </div>
               </div>
@@ -209,17 +209,18 @@ export default function ReliabilityView({
               marginTop: '14px',
               padding: '10px 14px',
               borderRadius: '6px',
-              background: 'rgba(5, 8, 15, 0.65)',
+              background: '#F8FAFC',
+              border: '1px solid #E2E8F0',
               fontSize: '11px',
               fontFamily: 'var(--font-mono)'
             }}>
               <div>
-                <span style={{ color: 'var(--text-dim)' }}>DEFECT TRAP DENSITY: </span>
-                <strong style={{ color: 'var(--rose-400)' }}>{wear.defectDensityM3.toExponential(2)} m⁻³</strong>
+                <span style={{ color: '#475569' }}>DEFECT TRAP DENSITY: </span>
+                <strong style={{ color: '#DC2626' }}>{wear.defectDensityM3.toExponential(2)} m⁻³</strong>
               </div>
               <div>
-                <span style={{ color: 'var(--text-dim)' }}>RETENTION RATE ACCELERATOR: </span>
-                <strong style={{ color: 'var(--amber-400)' }}>{wear.retentionMultiplier.toFixed(2)}×</strong>
+                <span style={{ color: '#475569' }}>RETENTION RATE ACCELERATOR: </span>
+                <strong style={{ color: '#B45309' }}>{wear.retentionMultiplier.toFixed(2)}×</strong>
               </div>
             </div>
           </div>
@@ -236,10 +237,10 @@ export default function ReliabilityView({
         }}>
           {/* Controls */}
           <aside className="glass-panel" style={{ padding: '20px' }}>
-            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', fontWeight: 700, color: 'var(--amber-400)', textTransform: 'uppercase' }}>
+            <span style={{ fontFamily: 'var(--font-mono)', fontSize: '11px', fontWeight: 700, color: '#B45309', textTransform: 'uppercase' }}>
               RETENTION ENVIRONMENT STRESS
             </span>
-            <div style={{ fontSize: '14px', fontWeight: 700, color: '#fff', margin: '4px 0 16px 0' }}>
+            <div style={{ fontSize: '14px', fontWeight: 700, color: '#000000', margin: '4px 0 16px 0' }}>
               Thermal & Field Decay Parameters
             </div>
 
@@ -315,10 +316,10 @@ export default function ReliabilityView({
           <div className="glass-panel" style={{ padding: '20px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '14px' }}>
               <div>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--amber-400)', fontWeight: 600 }}>
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: '#B45309', fontWeight: 700 }}>
                   ARRHENIUS CHARGE DECAY: Q(t) = Q₀ exp(−Γt)
                 </span>
-                <div style={{ fontSize: '15px', fontWeight: 700, color: '#fff' }}>
+                <div style={{ fontSize: '15px', fontWeight: 700, color: '#000000' }}>
                   Projected Floating-Gate Charge over {years.toFixed(1)} Years
                 </div>
               </div>
@@ -452,7 +453,7 @@ function ThresholdDistributionPlot({ wear, readReferenceV }) {
       </text>
 
       {/* Base Axis */}
-      <line x1={pad.left} x2={W - pad.right} y1={H - pad.bottom} y2={H - pad.bottom} stroke="rgba(255, 255, 255, 0.15)" />
+      <line x1={pad.left} x2={W - pad.right} y1={H - pad.bottom} y2={H - pad.bottom} stroke="#CBD5E1" />
 
       {[0.0, 0.5, 1.0, 1.5, 2.0, 2.5].map((val) => (
         <text
@@ -506,10 +507,10 @@ function RetentionDecayPlot({ q0 = 0.42, gammaPerS = 1e-9, years = 5.0 }) {
         x2={W - pad.right}
         y1={scaleY(q0 * 0.5)}
         y2={scaleY(q0 * 0.5)}
-        stroke="rgba(255, 255, 255, 0.08)"
+        stroke="#E2E8F0"
         strokeDasharray="2,2"
       />
-      <text x={W - pad.right} y={scaleY(q0 * 0.5) - 4} fill="var(--text-dim)" fontSize="9" fontFamily="var(--font-mono)" textAnchor="end">
+      <text x={W - pad.right} y={scaleY(q0 * 0.5) - 4} fill="#475569" fontSize="9" fontFamily="var(--font-mono)" textAnchor="end">
         50% Charge Margin
       </text>
 
@@ -527,7 +528,7 @@ function RetentionDecayPlot({ q0 = 0.42, gammaPerS = 1e-9, years = 5.0 }) {
       />
 
       {/* Base Line */}
-      <line x1={pad.left} x2={W - pad.right} y1={H - pad.bottom} y2={H - pad.bottom} stroke="rgba(255, 255, 255, 0.15)" />
+      <line x1={pad.left} x2={W - pad.right} y1={H - pad.bottom} y2={H - pad.bottom} stroke="#CBD5E1" />
 
       {/* X Ticks */}
       <text x={pad.left} y={H - 12} fill="var(--text-dim)" fontSize="10" fontFamily="var(--font-mono)">

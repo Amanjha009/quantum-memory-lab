@@ -1,15 +1,29 @@
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import * as THREE from 'three';
+import { calculateTunneling } from '../core/physics.js';
+import {
+  setupStudioEnvironment,
+  createGlowSpriteTexture,
+  createPolysiliconTextures,
+  createSiliconWaferTextures,
+  createBrushedMetalTextures,
+  createOnoStrataTexture,
+  createRoundedBoxGeometry,
+  createStudioOrbitControls,
+  createHelixCoilGeometry,
+  createWaferChuckPedestal,
+  sampleCameraSequence,
+} from '../core/threeStudio.js';
 
 export const COMPONENT_DETAILS = {
   control_gate: {
     id: 'control_gate',
-    name: 'Control Gate',
+    name: 'Control Gate & Word Line',
     shortName: 'Control Gate',
     material: 'Poly-2 / Tungsten Silicide (WSiₓ) Strap',
-    spec: '70 nm Word Line thickness · 0.86 metalness',
-    color: '#cbd5e1', // Brushed silver
-    colorHex: 0xcbd5e1,
+    spec: '70 nm Word Line thickness · Brushed refractory shunt',
+    color: '#475569',
+    colorHex: 0x475569,
     side: 'right',
     slotIndex: 0,
     func: 'Continuous Word Line electrode running perpendicular to the bitline strings, wrapping into inter-cell valleys.',
@@ -20,10 +34,10 @@ export const COMPONENT_DETAILS = {
     id: 'ipd',
     name: 'Inter-Poly Dielectric (IPD)',
     shortName: 'Inter-Poly Dielectric',
-    material: 'Oxide-Nitride-Oxide (ONO) Composite Sandwich',
+    material: 'Oxide-Nitride-Oxide (ONO) 3-Layer Stack',
     spec: '17.0 nm Physical (5nm SiO₂ / 7nm Si₃N₄ / 5nm SiO₂) · 13.6 nm EOT',
-    color: '#c4b5fd', // Pale lavender
-    colorHex: 0xc4b5fd,
+    color: '#7c3aed',
+    colorHex: 0x8b5cf6,
     side: 'right',
     slotIndex: 1,
     func: 'Conformal saddle dielectric wrapping the top face and upper shoulders of the floating gate.',
@@ -36,35 +50,35 @@ export const COMPONENT_DETAILS = {
     shortName: 'Floating Gate',
     material: 'Phosphorus-doped Polycrystalline Silicon (Poly-1)',
     spec: '45 nm physical gate length · 40 nm height · Isolated Conductor',
-    color: '#d97706', // Metallic bronze-gold
-    colorHex: 0xd97706,
+    color: '#b45309',
+    colorHex: 0xb45309,
     side: 'right',
     slotIndex: 2,
     func: 'Electrically isolated conductive charge reservoir completely surrounded by high-integrity dielectrics.',
     role: 'Stores negative electrical charge (electrons). Trapped charge screens the channel, shifting the transistor threshold voltage (Vt) to encode binary data.',
-    desc: 'Isolated doped polysilicon island with slightly tapered sidewalls (86°–88° RIE profile) and rounded shoulders. Trapped electrons remain contained for long-term retention without continuous power.',
+    desc: 'Isolated doped polysilicon island with slightly tapered RIE sidewalls (87°) and rounded shoulders. Trapped electrons remain contained without continuous power.',
   },
   drain: {
     id: 'drain',
-    name: 'Drain Region',
+    name: 'Drain Region & Bit Line Via',
     shortName: 'Drain',
-    material: 'n+ Arsenic-doped Silicon Diffusion Well',
-    spec: '100 nm junction depth · Gaussian straggle · Bit Line contact',
-    color: '#1e3a8a', // Deep electric blue
+    material: 'n+ Arsenic-doped Silicon + NiSi Cap + W/TiN Contact',
+    spec: '100 nm Gaussian junction depth · M1 Bit Line contact',
+    color: '#1e3a8a',
     colorHex: 0x1e3a8a,
     side: 'right',
     slotIndex: 3,
     func: 'Heavily doped n-type carrier collector embedded inside the monocrystalline silicon substrate.',
-    role: 'Connects to the column sense amplifier via vertical tungsten contact plugs, sensing whether drain current conducts during read operations.',
-    desc: 'Self-aligned n+ diffusion region with realistic curved metallurgical junction contours formed by high-temperature thermal annealing.',
+    role: 'Connects to the column sense amplifier via conical tungsten contact plugs and M1 Bit Line bus, sensing drain current during reads.',
+    desc: 'Self-aligned n+ diffusion region with curved metallurgical junction contours and Nickel Silicide (NiSi) ohmic contact surface.',
   },
   source: {
     id: 'source',
-    name: 'Source Region',
+    name: 'Source Region & CSL Via',
     shortName: 'Source',
-    material: 'n+ Arsenic-doped Silicon Diffusion Well',
-    spec: '100 nm junction depth · Gaussian straggle · Common Source Line',
-    color: '#1e3a8a', // Deep electric blue
+    material: 'n+ Arsenic-doped Silicon + NiSi Cap + W/TiN Contact',
+    spec: '100 nm Gaussian junction depth · Common Source Line',
+    color: '#1e3a8a',
     colorHex: 0x1e3a8a,
     side: 'left',
     slotIndex: 0,
@@ -77,156 +91,116 @@ export const COMPONENT_DETAILS = {
     name: 'Silicon Inversion Channel',
     shortName: 'Channel',
     material: 'p-Type Silicon Surface Inversion Layer',
-    spec: '10 nm inversion depth · 45 nm effective channel length (Leff)',
-    color: '#0d9488', // Teal
+    spec: '10 nm inversion depth · 45 nm effective gate length (Leff)',
+    color: '#0d9488',
     colorHex: 0x0d9488,
     side: 'left',
     slotIndex: 1,
     func: 'Surface semiconductor conduction bridge formed between Source and Drain beneath the gate oxide.',
-    role: 'Supplies cold conduction electrons for Fowler–Nordheim tunneling under high gate bias, and conducts read current when gate voltage exceeds Vt.',
-    desc: 'The active inversion region formed at the continuous substrate surface when the vertical electric field inverts p-type silicon to n-type conductivity.',
+    role: 'Supplies cold conduction electrons for Fowler–Nordheim tunneling under high gate bias, and conducts read current when Vg > Vt.',
+    desc: 'Bias-dependent surface inversion zone bridging Source and Drain. Visually pinches off when floating-gate negative charge shifts Vt above Vg.',
   },
   tunnel_oxide: {
     id: 'tunnel_oxide',
     name: 'Tunnel Oxide',
     shortName: 'Tunnel Oxide',
     material: 'Thermally Grown Silicon Dioxide (SiO₂)',
-    spec: '9.0 nm physical thickness · 3.1 eV barrier height (φB) · IOR 1.46',
-    color: '#38bdf8', // Transparent pale cyan
-    colorHex: 0xa5f3fc,
+    spec: '9.0 nm physical thickness · 3.1 eV barrier (φB) · IOR 1.46',
+    color: '#0284c7',
+    colorHex: 0x7dd3fc,
     side: 'left',
     slotIndex: 2,
     func: 'Ultra-thin, atomically uniform insulating barrier separating the silicon channel from the floating gate.',
-    role: 'Under low read bias, it prevents charge leakage. Under high programming bias (>0.8 GV/m), the conduction band tilts into a triangular barrier permitting Fowler–Nordheim tunneling.',
-    desc: 'Atomically uniform thermal SiO₂ layer. In our 3D view, vertical thickness is magnified ~3.5× relative to wafer bulk for educational clarity.',
+    role: 'Blocks classical electrons at low bias. Under high field (>0.8 GV/m), tilts into a triangular barrier permitting Fowler–Nordheim tunneling.',
+    desc: 'Atomically uniform thermal SiO₂ dielectric layer. Vertically magnified ~3.5× relative to wafer bulk for clear barrier & wavefunction inspection.',
   },
   substrate: {
     id: 'substrate',
-    name: 'Silicon Substrate',
+    name: 'Silicon Substrate & STI',
     shortName: 'Silicon Substrate',
-    material: 'p-Type Monocrystalline Silicon (100) Wafer',
-    spec: 'Wafer bulk · Boron-doped (10¹⁶ cm⁻³) · Recessed STI Trenches',
-    color: '#475569', // Slate blue-grey
-    colorHex: 0x475569,
+    material: 'p-Type Monocrystalline Silicon (100) + STI Oxide',
+    spec: 'Boron-doped (10¹⁶ cm⁻³) · Active Mesa & HDP STI Trenches',
+    color: '#334155',
+    colorHex: 0x334155,
     side: 'left',
     slotIndex: 3,
     func: 'Continuous monocrystalline semiconductor wafer body supporting all active regions and STI isolation.',
-    role: 'Forms p-n junctions with source/drain wells and maintains substrate ground bias (0V) during programming to establish the vertical oxide drop.',
-    desc: 'Continuous monocrystalline silicon body featuring recessed Shallow Trench Isolation (STI) oxide trenches flanking the active channel mesa.',
+    role: 'Forms p-n junctions with source/drain wells and maintains substrate ground bias (0V) to establish the vertical oxide drop.',
+    desc: 'Continuous monocrystalline silicon wafer featuring raised Active Area (AA) mesa flanked by recessed Shallow Trench Isolation (STI) oxide.',
   },
 };
 
-/**
- * 6-Stage Educational Animation Stages
- */
 export const STAGE_DESCRIPTIONS = [
   {
     stage: 1,
-    title: 'Stage 1 — Thermodynamic Equilibrium',
-    desc: 'Unbiased device at zero gate voltage. Flat energy bands, zero electric field, channel non-conducting.',
-    subtitle: 'Zero gate bias · Neutral floating gate · Vt ≈ 0.60 V (Logical Erased "1")',
+    title: 'Shot 1 · Thermodynamic Equilibrium',
+    desc: 'Unbiased device on metrology wafer chuck. Thermal electrons oscillate in n+ Source & Drain wells; flat energy bands block tunneling.',
+    subtitle: 'Zero gate bias · Neutral floating gate · Vt ≈ 0.45 V (Logical Erased "1")',
   },
   {
     stage: 2,
-    title: 'Stage 2 — High-Field Formation',
-    desc: 'High gate voltage (14V–18V) applied to Control Gate. Capacitive divider drops ~70% across the 9.0 nm oxide, generating an electric field > 0.8 GV/m.',
-    subtitle: 'Vox = 0.72 · (Vg - 1.2) · Band tilting bends rectangular barrier into triangular profile',
+    title: 'Shot 2 · High-Field & Gate Polarization',
+    desc: 'ISPP programming voltage on Control Gate drops ~72% across the 9 nm oxide, tilting the barrier and forming vertical field lines (>0.8 GV/m).',
+    subtitle: 'Vox = 0.72 · (Vg - 1.2) · Vertical electric field tilts SiO₂ into triangular barrier',
   },
   {
     stage: 3,
-    title: 'Stage 3 — Channel Inversion & Wavepacket Approach',
-    desc: 'Strong vertical field inverts the p-type silicon surface into an n-type electron channel. Electron wavepackets assemble at the oxide interface.',
-    subtitle: 'Inversion layer formed · Wavefunctions approach classical turning point at x = 0',
+    title: 'Shot 3 · Channel Inversion & Carrier Drift',
+    desc: 'Inversion electrons surge from Source across the surface channel while incident & reflected de Broglie wavepackets interfere at the oxide wall.',
+    subtitle: 'Active channel conduction · Real-time incident/reflected interference Ψ(x,t)',
   },
   {
     stage: 4,
-    title: 'Stage 4 — Quantum Fowler–Nordheim Tunneling',
-    desc: 'The triangular barrier allows cold electrons to tunnel directly into the conduction band of the SiO₂ oxide via quantum wave penetration.',
-    subtitle: 'J_FN = A_FN · F² · exp(-B_FN / F) · Evanescent wave attenuation inside barrier',
+    title: 'Shot 4 · Fowler–Nordheim Quantum Tunneling',
+    desc: 'Evanescent wave amplitude decays exponentially through the thin triangular SiO₂ barrier, injecting hot electrons straight into Poly-1.',
+    subtitle: 'J_FN = A_FN · F² · exp(-B_FN / F) · Direct quantum tunneling flux into Floating Gate',
   },
   {
     stage: 5,
-    title: 'Stage 5 — Floating-Gate Charge Accumulation',
-    desc: 'Tunneled electrons accumulate within the isolated poly-Si island, shifting the transistor threshold voltage from 0.60V up to >1.50V.',
-    subtitle: 'ΔQ = J_FN · A_eff · tpulse · ΔVt = ΔQ / Ccg · Cell state switches to Programmed "0"',
+    title: 'Shot 5 · Charge Storage & Channel Pinch-Off',
+    desc: 'Stored negative charge screens the channel and pushes threshold voltage Vt upward—deflecting incoming read electrons backward at the barrier.',
+    subtitle: 'ΔVt = ΔQ / Ccg · Trapped electrons repel channel carriers (Logical Programmed "0")',
   },
   {
     stage: 6,
-    title: 'Stage 6 — Retention & Permanent Charge Storage',
-    desc: 'Gate voltage removed (Vg = 0V). The electric field collapses and the energy barrier returns to a tall 3.1 eV rectangular wall, trapping stored charge for retention.',
-    subtitle: 'Thermally stable quantum potential well · Programmed state verified by sense amplifier',
+    title: 'Shot 6 · Non-Volatile Quantum Retention',
+    desc: 'Gate bias drops to 0V. Full 3.1 eV SiO₂ and 17 nm ONO barriers confine electrons inside Poly-1 for years without continuous power.',
+    subtitle: 'Retained quantum well · Sense comparator locks bit "0" vs erased "1"',
   },
 ];
 
-/**
- * Creates precision beveled rounded geometry for clean specular highlight catching
- */
-function createBeveledBoxGeometry(w, h, d, r = 0.035, segments = 2) {
-  const shape = new THREE.Shape();
-  const hw = Math.max(0.01, w / 2 - r);
-  const hh = Math.max(0.01, h / 2 - r);
+// Video-editing 6-shot camera director sequence across normalized timeline [0..1]
+const DIRECTOR_CAMERA_KEYFRAMES = [
+  { t: 0.00, pos: [6.4, 3.8, 7.2], target: [0.0, 0.75, 0.0], fov: 35 },
+  { t: 0.16, pos: [5.4, 4.1, 5.2], target: [0.0, 1.05, 0.0], fov: 33 },
+  { t: 0.34, pos: [4.2, 2.3, 4.6], target: [0.0, 0.85, 0.15], fov: 31 },
+  { t: 0.54, pos: [4.7, 1.55, 1.95], target: [0.0, 0.98, 0.0], fov: 28 },
+  { t: 0.76, pos: [4.1, 2.15, 3.3], target: [0.0, 1.15, 0.0], fov: 30 },
+  { t: 1.00, pos: [6.0, 3.4, 6.4], target: [0.0, 0.82, 0.0], fov: 35 },
+];
 
-  shape.moveTo(-hw, -hh - r);
-  shape.lineTo(hw, -hh - r);
-  shape.quadraticCurveTo(hw + r, -hh - r, hw + r, -hh);
-  shape.lineTo(hw + r, hh);
-  shape.quadraticCurveTo(hw + r, hh + r, hw, hh + r);
-  shape.lineTo(-hw, hh + r);
-  shape.quadraticCurveTo(-hw - r, hh + r, -hw - r, hh);
-  shape.lineTo(-hw - r, -hh);
-  shape.quadraticCurveTo(-hw - r, -hh - r, -hw, -hh - r);
-
-  const depth = Math.max(0.02, d - 2 * r);
-  const extrudeSettings = {
-    depth,
-    bevelEnabled: true,
-    bevelSegments: segments,
-    steps: 1,
-    bevelSize: r,
-    bevelThickness: r,
-  };
-  const geom = new THREE.ExtrudeGeometry(shape, extrudeSettings);
-  geom.center();
-  return geom;
-}
-
-/**
- * Creates a parametric curved diffusion well geometry (Gaussian metallurgical profile)
- */
 function createCurvedDiffusionGeometry(width, peakDepth, length, zCenter, sigma = 0.32) {
   const geom = new THREE.BufferGeometry();
   const xSegs = 16;
   const zSegs = 24;
-
   const positions = [];
-  const normals = [];
   const indices = [];
-
   const hw = width / 2;
   const hl = length / 2;
 
-  // Grid of vertices representing top surface and curved bottom junction
   for (let iz = 0; iz <= zSegs; iz++) {
-    const zNorm = iz / zSegs; // 0 to 1
+    const zNorm = iz / zSegs;
     const z = -hl + zNorm * length;
-    const distFromCenter = z - (zCenter || 0);
-    // Gaussian depth curve
-    const depth = peakDepth * Math.exp(-(distFromCenter * distFromCenter) / (2 * sigma * sigma));
+    const dist = z - (zCenter || 0);
+    const depth = peakDepth * Math.exp(-(dist * dist) / (2 * sigma * sigma));
 
     for (let ix = 0; ix <= xSegs; ix++) {
-      const xNorm = ix / xSegs;
-      const x = -hw + xNorm * width;
-      // Top vertex (surface)
+      const x = -hw + (ix / xSegs) * width;
       positions.push(x, 0.85, z);
-      normals.push(0, 1, 0);
-
-      // Bottom curved junction vertex
       positions.push(x, 0.85 - depth, z);
-      normals.push(0, -1, 0);
     }
   }
 
-  // Construct side and bottom faces
   const stride = (xSegs + 1) * 2;
   for (let iz = 0; iz < zSegs; iz++) {
     for (let ix = 0; ix < xSegs; ix++) {
@@ -234,18 +208,8 @@ function createCurvedDiffusionGeometry(width, peakDepth, length, zCenter, sigma 
       const p2 = p1 + 2;
       const p3 = (iz + 1) * stride + ix * 2;
       const p4 = p3 + 2;
-
-      // Top surface triangles
-      indices.push(p1, p3, p2);
-      indices.push(p2, p3, p4);
-
-      // Bottom curved junction triangles
-      const b1 = p1 + 1;
-      const b2 = p2 + 1;
-      const b3 = p3 + 1;
-      const b4 = p4 + 1;
-      indices.push(b1, b2, b3);
-      indices.push(b2, b4, b3);
+      indices.push(p1, p3, p2, p2, p3, p4);
+      indices.push(p1 + 1, p2 + 1, p3 + 1, p2 + 1, p4 + 1, p3 + 1);
     }
   }
 
@@ -255,38 +219,84 @@ function createCurvedDiffusionGeometry(width, peakDepth, length, zCenter, sigma 
   return geom;
 }
 
-/**
- * Creates conformal ONO Saddle Geometry wrapping the top and shoulders of the floating gate
- */
-function createOnoSaddleGeometry(fgWidth, fgHeight, fgDepth, onoThickness, wrapDownHeight) {
+function createTaperedFloatingGateGeometry(w, h, d) {
   const shape = new THREE.Shape();
-  const hw = fgWidth / 2;
+  const hwBot = w / 2;
+  const hwTop = w / 2 - 0.045;
+  const r = 0.04;
+
+  shape.moveTo(-hwBot, -h / 2);
+  shape.lineTo(hwBot, -h / 2);
+  shape.lineTo(hwTop + 0.02, h / 2 - r);
+  shape.quadraticCurveTo(hwTop + 0.02, h / 2, hwTop - r, h / 2);
+  shape.lineTo(-hwTop + r, h / 2);
+  shape.quadraticCurveTo(-hwTop - 0.02, h / 2, -hwTop - 0.02, h / 2 - r);
+  shape.closePath();
+
+  const geom = new THREE.ExtrudeGeometry(shape, {
+    depth: d - 0.06,
+    bevelEnabled: true,
+    bevelSegments: 3,
+    steps: 1,
+    bevelSize: 0.03,
+    bevelThickness: 0.03,
+  });
+  geom.center();
+  return geom;
+}
+
+function createOnoSaddleGeometry(fgWidth, fgDepth, onoThickness, wrapDownHeight) {
+  const shape = new THREE.Shape();
+  const hw = fgWidth / 2 + 0.015;
   const ot = onoThickness;
 
-  // Outer profile
   shape.moveTo(-hw - ot, -wrapDownHeight);
   shape.lineTo(-hw - ot, ot);
   shape.quadraticCurveTo(-hw - ot, ot + ot, -hw, ot + ot);
   shape.lineTo(hw, ot + ot);
   shape.quadraticCurveTo(hw + ot, ot + ot, hw + ot, ot);
   shape.lineTo(hw + ot, -wrapDownHeight);
-
-  // Inner profile (conformal to FG top & shoulders)
   shape.lineTo(hw, -wrapDownHeight);
   shape.lineTo(hw, 0);
   shape.lineTo(-hw, 0);
   shape.lineTo(-hw, -wrapDownHeight);
   shape.closePath();
 
-  const extrudeSettings = {
-    depth: fgDepth + 0.08,
+  const geom = new THREE.ExtrudeGeometry(shape, {
+    depth: fgDepth + 0.05,
     bevelEnabled: true,
     bevelSegments: 2,
     steps: 1,
     bevelSize: 0.015,
     bevelThickness: 0.015,
-  };
-  const geom = new THREE.ExtrudeGeometry(shape, extrudeSettings);
+  });
+  geom.rotateY(Math.PI / 2);
+  geom.center();
+  return geom;
+}
+
+function createNitrideSpacerGeometry(width, height, thickness, isFront) {
+  const shape = new THREE.Shape();
+  if (isFront) {
+    shape.moveTo(0, 0);
+    shape.lineTo(thickness, 0);
+    shape.quadraticCurveTo(thickness * 0.28, height * 0.22, 0, height);
+    shape.closePath();
+  } else {
+    shape.moveTo(0, 0);
+    shape.lineTo(-thickness, 0);
+    shape.quadraticCurveTo(-thickness * 0.28, height * 0.22, 0, height);
+    shape.closePath();
+  }
+  const geom = new THREE.ExtrudeGeometry(shape, {
+    depth: width,
+    bevelEnabled: true,
+    bevelSegments: 2,
+    steps: 1,
+    bevelSize: 0.01,
+    bevelThickness: 0.01,
+  });
+  geom.rotateY(Math.PI / 2);
   geom.center();
   return geom;
 }
@@ -305,1567 +315,1477 @@ export default function TransistorScene({
   isTunnelling = false,
   pulseTrigger = 0,
   resetTrigger = 0,
-  // Backward compatibility
   selected,
   onSelect,
   resetKey,
-  currentDensity = 0,
 }) {
+  const outerWrapperRef = useRef(null);
   const containerRef = useRef(null);
 
-  // Unify props
   const activeSelected = selectedComponent || selected || 'tunnel_oxide';
   const handleSelectCallback = onSelectComponent || onSelect;
   const selectCallbackRef = useRef(handleSelectCallback);
   selectCallbackRef.current = handleSelectCallback;
   const lastStageRef = useRef(stage);
 
-  // 3 Viewing Experiences state
-  // 'manufacturing' (assembled) | 'cross_section' | 'quantum'
-  const [internalViewType, setInternalViewType] = useState('manufacturing');
-  const [crossSectionAxis, setCrossSectionAxis] = useState('bitline'); // 'bitline' | 'wordline' | 'quarter'
-  const [isPlaying, setIsPlaying] = useState(false);
+  const [isMaximized, setIsMaximized] = useState(false);
+  const [opticalCutaway, setOpticalCutaway] = useState(true); // Default optical cutaway so internal electrons are ALWAYS visible
+  const [crossSectionAxis, setCrossSectionAxis] = useState('bitline'); // 'bitline' | 'wordline'
+  const [isPlaying, setIsPlaying] = useState(true); // Smooth documentary playback on load
+  const [autoDirectorCamera, setAutoDirectorCamera] = useState(true);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
+  const [timelineProgress, setTimelineProgress] = useState(() => Math.max(0, Math.min(0.99, (stage - 1) / 6)));
   const [activeStageIndex, setActiveStageIndex] = useState(Math.max(0, Math.min(5, stage - 1)));
-
-  // Label coordinates in 2D container pixels
+  const [showLabels, setShowLabels] = useState(true);
+  const [showInspectionCard, setShowInspectionCard] = useState(false);
   const [labelCoords, setLabelCoords] = useState({});
-  const [containerSize, setContainerSize] = useState({ width: 800, height: 560 });
-  const [showInspectionCard, setShowInspectionCard] = useState(true);
-  const [showPlaybackController, setShowPlaybackController] = useState(true);
+  const [containerSize, setContainerSize] = useState({ width: 820, height: 560 });
 
-  // Active inspected component details
   const activeComp = useMemo(() => {
     return COMPONENT_DETAILS[activeSelected] || COMPONENT_DETAILS.tunnel_oxide;
   }, [activeSelected]);
 
-  // Current stage data
   const currentStageInfo = STAGE_DESCRIPTIONS[activeStageIndex] || STAGE_DESCRIPTIONS[0];
 
-  // Real-time calculated physics metrics
-  const physicsHud = useMemo(() => {
-    const vOxide = Math.max(0, 0.72 * (gateVoltageV - 1.2));
-    const eFieldGvm = (vOxide / Math.max(1.0, oxideThicknessNm)).toFixed(3);
-    const vtShiftV = (storedChargeFc / 0.05).toFixed(3); // Gate coupling cap C_cg = 50 aF
+  // Live Quantum & Electrostatics Physics Solver from physics.js
+  const physicsData = useMemo(() => {
+    const effVg = activeStageIndex >= 1 && activeStageIndex <= 3
+      ? Math.max(gateVoltageV, 16.5)
+      : activeStageIndex === 5
+        ? 0
+        : gateVoltageV;
+    const solver = calculateTunneling({
+      gateV: effVg,
+      oxideNm: oxideThicknessNm,
+      barrierEv: 3.1,
+      energyEv: 1.0,
+      effectiveMass: 0.5,
+    });
+    const effCharge = activeStageIndex >= 4 ? Math.max(storedChargeFc, 0.72) : storedChargeFc;
+    const vtV = 0.45 + effCharge / 0.25;
+    const vtShiftV = effCharge / 0.25;
+    const isConducting = effVg >= vtV + 0.5;
+    const isPinchedOff = effCharge >= 0.45 && effVg < vtV + 0.35;
+    const tunnelingActive = isTunnelling || activeStageIndex === 3 || (solver.fieldVm / 1e9 >= 0.75 && effVg > 8);
     return {
-      vOxide: vOxide.toFixed(2),
-      eFieldGvm,
+      ...solver,
+      effVg,
+      effCharge,
+      fieldGvm: solver.fieldVm / 1e9,
+      vtV,
       vtShiftV,
+      isConducting,
+      isPinchedOff,
+      tunnelingActive,
     };
-  }, [gateVoltageV, oxideThicknessNm, storedChargeFc]);
+  }, [gateVoltageV, oxideThicknessNm, storedChargeFc, activeStageIndex, isTunnelling]);
 
-  // Sync external stage prop with internal stage
+  const toggleMaximize = async () => {
+    const el = outerWrapperRef.current;
+    if (!el) return;
+    try {
+      if (!document.fullscreenElement) {
+        if (el.requestFullscreen) await el.requestFullscreen();
+        else setIsMaximized(true);
+      } else {
+        await document.exitFullscreen();
+      }
+    } catch {
+      setIsMaximized((prev) => !prev);
+    }
+  };
+
   useEffect(() => {
-    if (stage >= 1 && stage <= 6) {
-      setActiveStageIndex(stage - 1);
+    const onFsChange = () => setIsMaximized(Boolean(document.fullscreenElement));
+    document.addEventListener('fullscreenchange', onFsChange);
+    return () => document.removeEventListener('fullscreenchange', onFsChange);
+  }, []);
+
+  const simRef = useRef({
+    oxideNm: oxideThicknessNm,
+    gateV: gateVoltageV,
+    chargeFc: storedChargeFc,
+    viewMode,
+    opticalCutaway,
+    crossSectionAxis,
+    selectedComp: activeSelected,
+    showField,
+    showWave,
+    tunnelling: isTunnelling,
+    pulseFlash: 0,
+    isPlaying,
+    autoDirectorCamera,
+    playbackSpeed,
+    timelineProgress,
+    stageIdx: activeStageIndex,
+    physics: physicsData,
+    setTimelineProgress,
+    setStageIdx: setActiveStageIndex,
+    setAutoDirectorCamera,
+  });
+
+  useEffect(() => {
+    simRef.current.oxideNm = oxideThicknessNm;
+    simRef.current.gateV = gateVoltageV;
+    simRef.current.chargeFc = storedChargeFc;
+    simRef.current.viewMode = viewMode;
+    simRef.current.opticalCutaway = opticalCutaway;
+    simRef.current.crossSectionAxis = crossSectionAxis;
+    simRef.current.selectedComp = activeSelected;
+    simRef.current.showField = showField;
+    simRef.current.showWave = showWave;
+    simRef.current.tunnelling = isTunnelling;
+    simRef.current.isPlaying = isPlaying;
+    simRef.current.autoDirectorCamera = autoDirectorCamera;
+    simRef.current.playbackSpeed = playbackSpeed;
+    simRef.current.physics = physicsData;
+  }, [
+    oxideThicknessNm,
+    gateVoltageV,
+    storedChargeFc,
+    viewMode,
+    opticalCutaway,
+    crossSectionAxis,
+    activeSelected,
+    showField,
+    showWave,
+    isTunnelling,
+    isPlaying,
+    autoDirectorCamera,
+    playbackSpeed,
+    physicsData,
+  ]);
+
+  useEffect(() => {
+    if (stage !== lastStageRef.current) {
+      lastStageRef.current = stage;
+      const idx = Math.max(0, Math.min(5, stage - 1));
+      setActiveStageIndex(idx);
+      const p = idx / 6 + 0.04;
+      setTimelineProgress(p);
+      simRef.current.timelineProgress = p;
+      simRef.current.stageIdx = idx;
     }
   }, [stage]);
 
-  // Playback timer
   useEffect(() => {
-    if (!isPlaying) return;
-    const intervalMs = Math.max(1200, 4200 / playbackSpeed);
-    const timer = setInterval(() => {
-      setActiveStageIndex((prev) => {
-        if (prev >= STAGE_DESCRIPTIONS.length - 1) {
-          setIsPlaying(false);
-          return prev;
-        }
-        return prev + 1;
-      });
-    }, intervalMs);
-    return () => clearInterval(timer);
-  }, [isPlaying, playbackSpeed]);
+    simRef.current.stageIdx = activeStageIndex;
+  }, [activeStageIndex]);
 
   useEffect(() => {
+    if (pulseTrigger > 0) {
+      simRef.current.pulseFlash = 1.0;
+    }
+  }, [pulseTrigger]);
+
+  useEffect(() => {
+    if (!containerRef.current) return;
     const container = containerRef.current;
-    if (!container) return;
 
-    // 1. Scene, Camera, Renderer
     const scene = new THREE.Scene();
-    scene.background = new THREE.Color(0xf6f7f5); // Studio warm off-white exhibition backdrop
+    scene.background = new THREE.Color(0xffffff);
 
-    const camera = new THREE.PerspectiveCamera(34, container.clientWidth / container.clientHeight, 0.1, 100);
-    camera.position.set(5.4, 3.8, 6.8);
-    camera.lookAt(0, 1.20, 0);
+    const width = container.clientWidth || 820;
+    const height = container.clientHeight || 560;
+    setContainerSize({ width, height });
 
-    const renderer = new THREE.WebGLRenderer({
-      antialias: true,
-      alpha: false,
-      powerPreference: 'high-performance',
-    });
+    const camera = new THREE.PerspectiveCamera(35, width / height, 0.1, 100);
+    camera.position.set(6.4, 3.8, 7.2);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+    renderer.setSize(width, height);
     renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-    renderer.setSize(container.clientWidth, container.clientHeight);
-    renderer.outputColorSpace = THREE.SRGBColorSpace;
-    renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.06;
     renderer.localClippingEnabled = true;
+
+    container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
-    // Dual-axis clipping planes
-    const clipPlaneBL = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0.05); // Slices along Bitline (reveals gate stack & junctions)
-    const clipPlaneWL = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0.02); // Slices along Wordline (reveals STI trenches & FG shoulders)
+    const cleanupEnv = setupStudioEnvironment(scene, renderer, 0.88);
+    const orbit = createStudioOrbitControls(camera, renderer.domElement, [0, 0.82, 0]);
+    const onOrbitStart = () => {
+      simRef.current.autoDirectorCamera = false;
+      setAutoDirectorCamera(false);
+    };
+    orbit.addEventListener('start', onOrbitStart);
 
-    // 2. Cinematic 4-Point Studio Lighting Rig
-    const ambientLight = new THREE.AmbientLight(0xf8fafc, 1.35);
-    scene.add(ambientLight);
+    // Clipping planes for architectural Cross-Section slicing
+    const clipBitline = new THREE.Plane(new THREE.Vector3(-1, 0, 0), 0.18);
+    const clipWordline = new THREE.Plane(new THREE.Vector3(0, 0, -1), 0.18);
 
-    const keyLight = new THREE.DirectionalLight(0xffffff, 2.6);
-    keyLight.position.set(7.5, 13.0, 8.5);
+    // Studio cleanroom lighting
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xe2e8f0, 0.72));
+    const keyLight = new THREE.DirectionalLight(0xfffbeb, 1.85);
+    keyLight.position.set(7.5, 11.5, 8.2);
     keyLight.castShadow = true;
-    keyLight.shadow.mapSize.width = 1024;
-    keyLight.shadow.mapSize.height = 1024;
+    keyLight.shadow.mapSize.set(2048, 2048);
+    keyLight.shadow.camera.near = 2;
+    keyLight.shadow.camera.far = 26;
+    keyLight.shadow.camera.left = -6;
+    keyLight.shadow.camera.right = 6;
+    keyLight.shadow.camera.top = 6;
+    keyLight.shadow.camera.bottom = -6;
     keyLight.shadow.bias = -0.0004;
-    keyLight.shadow.radius = 2.5;
     scene.add(keyLight);
 
-    const fillLight = new THREE.DirectionalLight(0xdbeafe, 1.2);
-    fillLight.position.set(-8.0, 5.5, 4.0);
+    const fillLight = new THREE.DirectionalLight(0xe0f2fe, 0.78);
+    fillLight.position.set(-8.0, 5.5, 4.5);
     scene.add(fillLight);
 
-    const rimLight = new THREE.DirectionalLight(0x93c5fd, 1.5);
-    rimLight.position.set(0.0, 4.5, -8.0);
+    const rimLight = new THREE.DirectionalLight(0xfef3c7, 0.95);
+    rimLight.position.set(-2.5, 7.5, -8.5);
     scene.add(rimLight);
 
-    const bounceLight = new THREE.DirectionalLight(0xffedd5, 0.4);
-    bounceLight.position.set(0, -6.0, 3.0);
-    scene.add(bounceLight);
+    // Cleanroom metrology wafer chuck pedestal underneath device
+    const waferChuck = createWaferChuckPedestal({ radiusX: 3.1, radiusZ: 2.35, yTop: -0.02 });
+    scene.add(waferChuck);
 
-    // Studio floor pedestal grid
-    const floorGrid = new THREE.GridHelper(16, 32, 0xcbd5e1, 0xe2e8f0);
-    floorGrid.position.y = -0.01;
-    scene.add(floorGrid);
+    // Subtle scientific grid on metrology bench
+    const floorShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(24, 24),
+      new THREE.ShadowMaterial({ opacity: 0.12 })
+    );
+    floorShadow.rotation.x = -Math.PI / 2;
+    floorShadow.position.y = -0.30;
+    floorShadow.receiveShadow = true;
+    scene.add(floorShadow);
 
-    // Soft contact shadow circle beneath device
-    const shadowGeo = new THREE.PlaneGeometry(6.8, 4.6);
-    const shadowMat = new THREE.MeshBasicMaterial({
-      color: 0x0f172a,
+    // Procedural PBR textures
+    const siliconTex = createSiliconWaferTextures();
+    const polyTex = createPolysiliconTextures();
+    const metalTex = createBrushedMetalTextures();
+    const onoTex = createOnoStrataTexture();
+    const glowCyan = createGlowSpriteTexture('#ffffff', '#0284c7', 'rgba(2, 132, 199, 0)');
+    const glowAmber = createGlowSpriteTexture('#fffbeb', '#f59e0b', 'rgba(245, 158, 11, 0)');
+    const glowRed = createGlowSpriteTexture('#fef2f2', '#ef4444', 'rgba(239, 68, 68, 0)');
+
+    // Root device assembly
+    const deviceRoot = new THREE.Group();
+    scene.add(deviceRoot);
+
+    const clickableMeshes = [];
+    const meshesMap = new Map();
+    const cutawayShellMaterials = [];
+
+    const registerComp = (mesh, id) => {
+      mesh.userData.compId = id;
+      mesh.traverse((ch) => {
+        if (ch.isMesh) ch.userData.compId = id;
+      });
+      clickableMeshes.push(mesh);
+      meshesMap.set(id, mesh);
+    };
+
+    // --- MATERIALS ---
+    const subMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.34,
+      metalness: 0.42,
+      bumpMap: siliconTex.bumpMap,
+      bumpScale: 0.008,
+    });
+    const stiMat = new THREE.MeshPhysicalMaterial({
+      color: 0xe0f2fe,
+      roughness: 0.16,
+      metalness: 0.0,
+      transmission: 0.42,
       transparent: true,
-      opacity: 0.16,
+      opacity: 0.88,
+      ior: 1.46,
+    });
+    const sdMat = new THREE.MeshStandardMaterial({
+      color: 0x1e3a8a,
+      roughness: 0.25,
+      metalness: 0.48,
+      bumpMap: siliconTex.bumpMap,
+      bumpScale: 0.006,
+    });
+    const silicideMat = new THREE.MeshStandardMaterial({
+      color: 0x94a3b8,
+      roughness: 0.22,
+      metalness: 0.86,
+      bumpMap: metalTex.bumpMap,
+      bumpScale: 0.005,
+    });
+    const chanMat = new THREE.MeshStandardMaterial({
+      color: 0x0d9488,
+      emissive: new THREE.Color(0x0d9488),
+      emissiveIntensity: 0.22,
+      roughness: 0.25,
+      metalness: 0.28,
+      transparent: true,
+      opacity: 0.86,
+    });
+    const toxMat = new THREE.MeshPhysicalMaterial({
+      color: 0xbae6fd,
+      roughness: 0.08,
+      metalness: 0.0,
+      transmission: 0.62,
+      transparent: true,
+      opacity: 0.72,
+      ior: 1.46,
+      reflectivity: 0.6,
+    });
+    const fgMat = new THREE.MeshPhysicalMaterial({
+      color: 0xd97706,
+      emissive: new THREE.Color(0xb45309),
+      emissiveIntensity: 0.08,
+      roughness: 0.28,
+      metalness: 0.86,
+      bumpMap: polyTex.bumpMap,
+      bumpScale: 0.015,
+      transparent: true,
+      opacity: 0.86,
+    });
+    cutawayShellMaterials.push({ mat: fgMat, opticalOpacity: 0.42, solidOpacity: 0.96 });
+
+    const ipdMat = new THREE.MeshPhysicalMaterial({
+      color: 0xa78bfa,
+      map: onoTex,
+      roughness: 0.16,
+      metalness: 0.08,
+      transmission: 0.45,
+      transparent: true,
+      opacity: 0.65,
+      ior: 1.55,
+    });
+    cutawayShellMaterials.push({ mat: ipdMat, opticalOpacity: 0.36, solidOpacity: 0.86 });
+
+    const spacerMat = new THREE.MeshPhysicalMaterial({
+      color: 0x7c3aed,
+      roughness: 0.24,
+      metalness: 0.05,
+      transparent: true,
+      opacity: 0.55,
+    });
+    cutawayShellMaterials.push({ mat: spacerMat, opticalOpacity: 0.28, solidOpacity: 0.72 });
+
+    const cgMat = new THREE.MeshStandardMaterial({
+      color: 0x475569,
+      roughness: 0.28,
+      metalness: 0.88,
+      bumpMap: metalTex.bumpMap,
+      bumpScale: 0.012,
+      transparent: true,
+      opacity: 0.88,
+    });
+    cutawayShellMaterials.push({ mat: cgMat, opticalOpacity: 0.34, solidOpacity: 0.98 });
+
+    const copperBusMat = new THREE.MeshStandardMaterial({
+      color: 0xb45309,
+      roughness: 0.22,
+      metalness: 0.92,
+      bumpMap: metalTex.bumpMap,
+      bumpScale: 0.008,
+    });
+    const tungstenMat = new THREE.MeshStandardMaterial({
+      color: 0x64748b,
+      roughness: 0.24,
+      metalness: 0.88,
+      bumpMap: metalTex.bumpMap,
+      bumpScale: 0.007,
+    });
+    const goldProbeMat = new THREE.MeshStandardMaterial({
+      color: 0xf59e0b,
+      roughness: 0.16,
+      metalness: 0.96,
+    });
+
+    // 1. P-TYPE MONOCRYSTALLINE SUBSTRATE & STI TRENCHES
+    const subGroup = new THREE.Group();
+    const waferBody = new THREE.Mesh(createRoundedBoxGeometry(3.8, 0.52, 3.0, 0.06, 4), subMat);
+    waferBody.position.set(0, 0.26, 0);
+    waferBody.castShadow = true;
+    waferBody.receiveShadow = true;
+    subGroup.add(waferBody);
+
+    const activeMesa = new THREE.Mesh(createRoundedBoxGeometry(2.3, 0.34, 3.0, 0.04, 3), subMat);
+    activeMesa.position.set(0, 0.68, 0);
+    activeMesa.castShadow = true;
+    activeMesa.receiveShadow = true;
+    subGroup.add(activeMesa);
+
+    [-1.50, 1.50].forEach((sx) => {
+      const sti = new THREE.Mesh(createRoundedBoxGeometry(0.75, 0.34, 2.98, 0.03, 3), stiMat);
+      sti.position.set(sx, 0.67, 0);
+      subGroup.add(sti);
+    });
+    deviceRoot.add(subGroup);
+    registerComp(subGroup, 'substrate');
+
+    // 2. SOURCE & DRAIN n+ GAUSSIAN DIFFUSIONS + NiSi CAPS + CONICAL W VIAS + COPPER M1 RAILS
+    const createJunctionAssembly = (zSign, busLabel) => {
+      const grp = new THREE.Group();
+      const zCenter = zSign * 0.96;
+
+      // Curved metallurgical Gaussian well embedded in Active Mesa
+      const diffMesh = new THREE.Mesh(
+        createCurvedDiffusionGeometry(2.26, 0.34, 1.06, 0, 0.34),
+        sdMat
+      );
+      diffMesh.position.set(0, 0.008, zCenter);
+      diffMesh.castShadow = true;
+      diffMesh.receiveShadow = true;
+      grp.add(diffMesh);
+
+      // NiSi Silicide Ohmic Pad
+      const nisi = new THREE.Mesh(createRoundedBoxGeometry(2.14, 0.045, 0.72, 0.015, 2), silicideMat);
+      nisi.position.set(0, 0.875, zCenter);
+      grp.add(nisi);
+
+      // Dual Tungsten Contact Plugs (tapered W core + TiN liner collar)
+      [-0.58, 0.58].forEach((px) => {
+        const collar = new THREE.Mesh(new THREE.CylinderGeometry(0.115, 0.09, 0.68, 24), tungstenMat);
+        collar.position.set(px, 1.24, zCenter + zSign * 0.08);
+        collar.castShadow = true;
+        grp.add(collar);
+
+        const viaCap = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.145, 0.05, 24), copperBusMat);
+        viaCap.position.set(px, 1.58, zCenter + zSign * 0.08);
+        grp.add(viaCap);
+      });
+
+      // Top M1 Copper Interconnect Rail (Bit Line / Common Source Line)
+      const m1Rail = new THREE.Mesh(createRoundedBoxGeometry(2.7, 0.11, 0.34, 0.03, 3), copperBusMat);
+      m1Rail.position.set(0, 1.66, zCenter + zSign * 0.08);
+      m1Rail.castShadow = true;
+      grp.add(m1Rail);
+
+      // Precision Gold Test Probe Needle landing on rail
+      const probePin = new THREE.Group();
+      const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.008, 0.55, 14), goldProbeMat);
+      needle.position.set(0, 0.28, 0);
+      const spring = new THREE.Mesh(
+        createHelixCoilGeometry({ radius: 0.075, height: 0.36, turns: 5, tubeRadius: 0.014 }),
+        goldProbeMat
+      );
+      spring.position.set(0, 0.68, 0);
+      probePin.add(needle, spring);
+      probePin.position.set(zSign > 0 ? 1.05 : -1.05, 1.72, zCenter + zSign * 0.08);
+      grp.add(probePin);
+
+      grp.userData.busLabel = busLabel;
+      return grp;
+    };
+
+    const sourceGroup = createJunctionAssembly(-1, 'CSL');
+    deviceRoot.add(sourceGroup);
+    registerComp(sourceGroup, 'source');
+
+    const drainGroup = createJunctionAssembly(1, 'BL');
+    deviceRoot.add(drainGroup);
+    registerComp(drainGroup, 'drain');
+
+    // 3. SURFACE INVERSION CHANNEL BRIDGE (Bridging Source & Drain beneath Gate Stack)
+    const chanGroup = new THREE.Group();
+    const chanMesh = new THREE.Mesh(createRoundedBoxGeometry(2.28, 0.072, 1.06, 0.02, 3), chanMat);
+    chanMesh.position.set(0, 0.822, 0);
+    chanGroup.add(chanMesh);
+    deviceRoot.add(chanGroup);
+    registerComp(chanGroup, 'channel');
+
+    // 4. TUNNEL OXIDE (SiO2) WITH OPTICAL FRAME
+    const toxGroup = new THREE.Group();
+    const toxSlab = new THREE.Mesh(createRoundedBoxGeometry(2.36, 0.14, 1.06, 0.02, 3), toxMat);
+    toxSlab.position.set(0, 0.93, 0);
+    toxGroup.add(toxSlab);
+    // Subtle luminous interface outline so the 9nm barrier clearly pops against white studio
+    const toxEdge = new THREE.LineSegments(
+      new THREE.EdgesGeometry(toxSlab.geometry),
+      new THREE.LineBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.45 })
+    );
+    toxEdge.position.copy(toxSlab.position);
+    toxGroup.add(toxEdge);
+    deviceRoot.add(toxGroup);
+    registerComp(toxGroup, 'tunnel_oxide');
+
+    // 5. TAPERED FLOATING GATE (POLY-1) WITH TRANSPARENT CUTAWAY CAVITY
+    const fgGroup = new THREE.Group();
+    const fgCoreMesh = new THREE.Mesh(createTaperedFloatingGateGeometry(2.32, 0.34, 1.04), fgMat);
+    fgCoreMesh.position.set(0, 1.18, 0);
+    fgCoreMesh.castShadow = true;
+    fgGroup.add(fgCoreMesh);
+    const fgWire = new THREE.LineSegments(
+      new THREE.EdgesGeometry(fgCoreMesh.geometry),
+      new THREE.LineBasicMaterial({ color: 0xb45309, transparent: true, opacity: 0.35 })
+    );
+    fgWire.position.copy(fgCoreMesh.position);
+    fgGroup.add(fgWire);
+    deviceRoot.add(fgGroup);
+    registerComp(fgGroup, 'floating_gate');
+
+    // 6. CONFORMAL ONO INTER-POLY DIELECTRIC & NITRIDE SPACERS
+    const ipdGroup = new THREE.Group();
+    const onoSaddle = new THREE.Mesh(createOnoSaddleGeometry(1.04, 2.34, 0.075, 0.24), ipdMat);
+    onoSaddle.position.set(0, 1.38, 0);
+    ipdGroup.add(onoSaddle);
+
+    [-1, 1].forEach((dir) => {
+      const spacer = new THREE.Mesh(createNitrideSpacerGeometry(2.36, 0.62, 0.16, dir > 0), spacerMat);
+      spacer.position.set(0, 1.17, dir * 0.57);
+      ipdGroup.add(spacer);
+    });
+    deviceRoot.add(ipdGroup);
+    registerComp(ipdGroup, 'ipd');
+
+    // 7. CONTROL GATE (POLY-2 + WSiₓ WORD LINE + HELICAL PROBE NEEDLE)
+    const cgGroup = new THREE.Group();
+    const cgBody = new THREE.Mesh(createRoundedBoxGeometry(3.85, 0.25, 1.24, 0.04, 3), cgMat);
+    cgBody.position.set(0, 1.62, 0);
+    cgBody.castShadow = true;
+    cgGroup.add(cgBody);
+
+    const wsiStrap = new THREE.Mesh(createRoundedBoxGeometry(3.86, 0.09, 1.16, 0.025, 3), silicideMat);
+    wsiStrap.position.set(0, 1.78, 0);
+    wsiStrap.castShadow = true;
+    cgGroup.add(wsiStrap);
+
+    // Helical High-Voltage Wordline Probe Needle on Top Right
+    const wlProbe = new THREE.Mesh(
+      createHelixCoilGeometry({ radius: 0.09, height: 0.44, turns: 6, tubeRadius: 0.018 }),
+      goldProbeMat
+    );
+    wlProbe.position.set(1.52, 2.08, 0);
+    const wlTip = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.01, 0.26, 16), goldProbeMat);
+    wlTip.position.set(1.52, 1.90, 0);
+    cgGroup.add(wlProbe, wlTip);
+    deviceRoot.add(cgGroup);
+    registerComp(cgGroup, 'control_gate');
+
+    // 8. QUANTUM PHYSICS & ELECTRON CARRIER VISUALIZATION SYSTEM
+    const physicsGroup = new THREE.Group();
+    scene.add(physicsGroup);
+
+    // A) Vertical Electric Field Vector Cones
+    const fieldGroup = new THREE.Group();
+    const fieldCones = [];
+    const coneGeo = new THREE.ConeGeometry(0.036, 0.13, 12);
+    const coneMat = new THREE.MeshBasicMaterial({ color: 0x0284c7, transparent: true, opacity: 0.9 });
+    for (let x = -0.82; x <= 0.84; x += 0.41) {
+      for (let z = -0.34; z <= 0.36; z += 0.34) {
+        const cone = new THREE.Mesh(coneGeo, coneMat.clone());
+        cone.rotation.x = Math.PI; // Downward field E points Gate -> Substrate
+        cone.position.set(x, 1.0, z);
+        cone.userData.baseX = x;
+        cone.userData.baseZ = z;
+        cone.userData.phase = Math.random();
+        fieldGroup.add(cone);
+        fieldCones.push(cone);
+      }
+    }
+    physicsGroup.add(fieldGroup);
+
+    // B) Live 3D Schrödinger Wavefunction Ribbon Surface (Driven by calculateTunneling points!)
+    const waveGroup = new THREE.Group();
+    const waveNx = 72;
+    const waveNz = 14;
+    const waveVertCount = (waveNx + 1) * (waveNz + 1);
+    const wavePos = new Float32Array(waveVertCount * 3);
+    const waveColors = new Float32Array(waveVertCount * 3);
+    const waveIndices = [];
+    for (let iz = 0; iz < waveNz; iz++) {
+      for (let ix = 0; ix < waveNx; ix++) {
+        const a = iz * (waveNx + 1) + ix;
+        const b = a + 1;
+        const c = (iz + 1) * (waveNx + 1) + ix;
+        const d = c + 1;
+        waveIndices.push(a, c, b, b, c, d);
+      }
+    }
+    const waveGeo = new THREE.BufferGeometry();
+    waveGeo.setAttribute('position', new THREE.BufferAttribute(wavePos, 3));
+    waveGeo.setAttribute('color', new THREE.BufferAttribute(waveColors, 3));
+    waveGeo.setIndex(waveIndices);
+
+    const waveMat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.88,
       depthWrite: false,
     });
-    const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
-    shadowMesh.rotation.x = -Math.PI / 2;
-    shadowMesh.position.set(0, 0.008, 0);
-    scene.add(shadowMesh);
-
-    // 3. Device Root Group
-    const deviceGroup = new THREE.Group();
-    scene.add(deviceGroup);
-
-    const meshesMap = new Map();
-    const outlinesMap = new Map();
-    const anchorPointsMap = new Map();
-    const allMaterials = [];
-
-    const registerMat = (mat) => {
-      allMaterials.push(mat);
-      return mat;
-    };
-
-    // A. Substrate: Monocrystalline p-Type Silicon Wafer Bulk (#334155)
-    // Continuous semiconductor body with recessed STI trenches on outer flanks
-    const subGeo = createBeveledBoxGeometry(5.4, 0.85, 3.0, 0.04, 3);
-    const subMat = registerMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x334155,
-        roughness: 0.46,
-        metalness: 0.24,
-      })
-    );
-    const subMesh = new THREE.Mesh(subGeo, subMat);
-    subMesh.position.set(0, 0.425, 0);
-    subMesh.receiveShadow = true;
-    subMesh.castShadow = true;
-    subMesh.userData = { id: 'substrate' };
-    deviceGroup.add(subMesh);
-    meshesMap.set('substrate', subMesh);
-    anchorPointsMap.set('substrate', new THREE.Vector3(-2.5, 0.425, 0));
-
-    // A2. Shallow Trench Isolation (STI) Oxide blocks seated in outer trenches
-    const stiGeo = createBeveledBoxGeometry(1.32, 0.36, 2.96, 0.02, 2);
-    const stiMat = registerMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x64748b, // Dense isolation oxide
-        roughness: 0.52,
-        metalness: 0.08,
-      })
-    );
-    const stiLeft = new THREE.Mesh(stiGeo, stiMat);
-    stiLeft.position.set(-2.04, 0.68, 0); // Recessed 0.05 below active channel mesa
-    deviceGroup.add(stiLeft);
-
-    const stiRight = new THREE.Mesh(stiGeo, stiMat);
-    stiRight.position.set(2.04, 0.68, 0);
-    deviceGroup.add(stiRight);
-
-    // B. Source & Drain Wells: Embedded curved Gaussian diffusion profiles (#1e3a8a deep blue)
-    const wellMat = registerMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x1e3a8a,
-        roughness: 0.38,
-        metalness: 0.32,
-      })
-    );
-
-    // Parametric curved diffusion profiles with lateral straggle
-    const sourceGeo = createCurvedDiffusionGeometry(2.50, 0.34, 1.25, 0.0, 0.30);
-    const sourceMesh = new THREE.Mesh(sourceGeo, wellMat);
-    sourceMesh.position.set(0, 0, -1.05); // Centered at z = -1.05
-    sourceMesh.castShadow = true;
-    sourceMesh.receiveShadow = true;
-    sourceMesh.userData = { id: 'source' };
-    deviceGroup.add(sourceMesh);
-    meshesMap.set('source', sourceMesh);
-    anchorPointsMap.set('source', new THREE.Vector3(-1.80, 0.74, -1.05));
-
-    const drainGeo = createCurvedDiffusionGeometry(2.50, 0.34, 1.25, 0.0, 0.30);
-    const drainMesh = new THREE.Mesh(drainGeo, wellMat);
-    drainMesh.position.set(0, 0, 1.05); // Centered at z = +1.05
-    drainMesh.castShadow = true;
-    drainMesh.receiveShadow = true;
-    drainMesh.userData = { id: 'drain' };
-    deviceGroup.add(drainMesh);
-    meshesMap.set('drain', drainMesh);
-    anchorPointsMap.set('drain', new THREE.Vector3(1.80, 0.74, 1.05));
-
-    // B2. Contacts directly attached to Source and Drain (Tungsten plugs with Ti/TiN liners)
-    const tinMat = registerMat(
-      new THREE.MeshStandardMaterial({ color: 0xeab308, metalness: 0.85, roughness: 0.30 }) // Golden-brass TiN
-    );
-    const viaMat = registerMat(
-      new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.90, roughness: 0.20 }) // Refractory CVD Tungsten
-    );
-
-    // Source via assembly
-    const viaCoreGeo = new THREE.CylinderGeometry(0.11, 0.11, 0.65, 24);
-    const viaLinerGeo = new THREE.CylinderGeometry(0.14, 0.14, 0.65, 24);
-
-    const sViaLiner = new THREE.Mesh(viaLinerGeo, tinMat);
-    sViaLiner.position.set(0, 0.85 + 0.325, -1.05);
-    deviceGroup.add(sViaLiner);
-
-    const sViaCore = new THREE.Mesh(viaCoreGeo, viaMat);
-    sViaCore.position.set(0, 0.85 + 0.325, -1.05);
-    deviceGroup.add(sViaCore);
-
-    // Drain via assembly
-    const dViaLiner = new THREE.Mesh(viaLinerGeo, tinMat);
-    dViaLiner.position.set(0, 0.85 + 0.325, 1.05);
-    deviceGroup.add(dViaLiner);
-
-    const dViaCore = new THREE.Mesh(viaCoreGeo, viaMat);
-    dViaCore.position.set(0, 0.85 + 0.325, 1.05);
-    deviceGroup.add(dViaCore);
-
-    // Metal landing pads on top
-    const padGeo = createBeveledBoxGeometry(0.44, 0.08, 0.44, 0.02, 2);
-    const sPad = new THREE.Mesh(padGeo, viaMat);
-    sPad.position.set(0, 0.85 + 0.65 + 0.04, -1.05);
-    deviceGroup.add(sPad);
-
-    const dPad = new THREE.Mesh(padGeo, viaMat);
-    dPad.position.set(0, 0.85 + 0.65 + 0.04, 1.05);
-    deviceGroup.add(dPad);
-
-    // C. Inversion Channel: Teal surface layer formed between source and drain
-    const chanGeo = createBeveledBoxGeometry(2.48, 0.07, 0.90, 0.015, 2);
-    const chanMat = registerMat(
-      new THREE.MeshStandardMaterial({
-        color: 0x0d9488,
-        roughness: 0.28,
-        metalness: 0.26,
-      })
-    );
-    const chanMesh = new THREE.Mesh(chanGeo, chanMat);
-    chanMesh.position.set(0, 0.815, 0); // Flush in substrate surface
-    chanMesh.castShadow = true;
-    chanMesh.receiveShadow = true;
-    chanMesh.userData = { id: 'channel' };
-    deviceGroup.add(chanMesh);
-    meshesMap.set('channel', chanMesh);
-    anchorPointsMap.set('channel', new THREE.Vector3(-1.20, 0.815, 0));
-
-    // D. Tunnel Oxide: Thermal SiO₂, physical transmission & refraction
-    const oxHeight = Math.max(0.06, (oxideThicknessNm / 9.0) * 0.10);
-    const oxGeo = createBeveledBoxGeometry(2.48, oxHeight, 1.05, 0.015, 2);
-    const oxMat = registerMat(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xa5f3fc,
-        metalness: 0.02,
-        roughness: 0.06,
-        transmission: 0.88,
-        transparent: true,
-        opacity: 0.58,
-        ior: 1.46, // Accurate thermal SiO2 refractive index
-        clearcoat: 1.0,
-        clearcoatRoughness: 0.04,
-        attenuationColor: new THREE.Color(0x38bdf8),
-        attenuationDistance: 0.5,
-      })
-    );
-    const oxMesh = new THREE.Mesh(oxGeo, oxMat);
-    oxMesh.position.set(0, 0.85 + oxHeight / 2, 0);
-    oxMesh.castShadow = false;
-    oxMesh.receiveShadow = true;
-    oxMesh.userData = { id: 'tunnel_oxide' };
-    deviceGroup.add(oxMesh);
-    meshesMap.set('tunnel_oxide', oxMesh);
-    anchorPointsMap.set('tunnel_oxide', new THREE.Vector3(-1.20, 0.90, 0));
-
-    // E. Floating Gate: Doped polysilicon island (Poly-1, #d97706 metallic bronze)
-    const fgGeo = createBeveledBoxGeometry(2.40, 0.45, 1.00, 0.035, 3);
-    const fgMat = registerMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xd97706,
-        roughness: 0.26,
-        metalness: 0.84,
-      })
-    );
-    const fgMesh = new THREE.Mesh(fgGeo, fgMat);
-    fgMesh.position.set(0, 1.175, 0);
-    fgMesh.castShadow = true;
-    fgMesh.receiveShadow = true;
-    fgMesh.userData = { id: 'floating_gate' };
-    deviceGroup.add(fgMesh);
-    meshesMap.set('floating_gate', fgMesh);
-    anchorPointsMap.set('floating_gate', new THREE.Vector3(1.15, 1.175, 0));
-
-    // F. Inter-Poly Dielectric (IPD): Conformal ONO Saddle capping FG top and shoulders
-    // Physical thickness = 17 nm (EOT = 13.6 nm)
-    const ipdGeo = createOnoSaddleGeometry(2.40, 0.45, 1.00, 0.16, 0.26);
-    const ipdMat = registerMat(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xc4b5fd,
-        roughness: 0.16,
-        metalness: 0.08,
-        transparent: true,
-        opacity: 0.74,
-        transmission: 0.65,
-        clearcoat: 0.8,
-        clearcoatRoughness: 0.06,
-      })
-    );
-    const ipdMesh = new THREE.Mesh(ipdGeo, ipdMat);
-    ipdMesh.position.set(0, 1.48, 0);
-    ipdMesh.castShadow = true;
-    ipdMesh.receiveShadow = true;
-    ipdMesh.userData = { id: 'ipd' };
-    deviceGroup.add(ipdMesh);
-    meshesMap.set('ipd', ipdMesh);
-    anchorPointsMap.set('ipd', new THREE.Vector3(1.30, 1.48, 0));
-
-    // G. Control Gate: Poly-2 + WSi Strap Word Line (#cbd5e1 brushed silver)
-    // Wrap-around saddle filling inter-cell valleys along X-axis
-    const cgGeo = createBeveledBoxGeometry(3.10, 0.54, 1.10, 0.04, 3);
-    const cgMat = registerMat(
-      new THREE.MeshStandardMaterial({
-        color: 0xcbd5e1,
-        roughness: 0.28,
-        metalness: 0.86,
-      })
-    );
-    const cgMesh = new THREE.Mesh(cgGeo, cgMat);
-    cgMesh.position.set(0, 1.83, 0);
-    cgMesh.castShadow = true;
-    cgMesh.receiveShadow = true;
-    cgMesh.userData = { id: 'control_gate' };
-    deviceGroup.add(cgMesh);
-    meshesMap.set('control_gate', cgMesh);
-    anchorPointsMap.set('control_gate', new THREE.Vector3(1.40, 1.83, 0));
-
-    // G2. Top Control Gate Contact Pad (Word Line WSi silicide strap)
-    const cgViaGeo = createBeveledBoxGeometry(3.10, 0.14, 0.80, 0.02, 2);
-    const cgVia = new THREE.Mesh(cgViaGeo, viaMat);
-    cgVia.position.set(0, 0.34, 0);
-    cgVia.castShadow = true;
-    cgMesh.add(cgVia);
-
-    // Subtle edge wireframes for high-end CAD definition
-    meshesMap.forEach((mesh, id) => {
-      const wire = new THREE.LineSegments(
-        new THREE.EdgesGeometry(mesh.geometry),
-        new THREE.LineBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.18 })
-      );
-      mesh.add(wire);
-      outlinesMap.set(id, wire);
-    });
-
-    // 5. Electric Field Vectors across Tunnel Oxide (Stage 2)
-    const fieldGroup = new THREE.Group();
-    const fieldLineMat = new THREE.LineBasicMaterial({
-      color: 0x2563eb,
-      linewidth: 2,
+    const waveMesh = new THREE.Mesh(waveGeo, waveMat);
+    const waveWireMat = new THREE.MeshBasicMaterial({
+      vertexColors: true,
+      wireframe: true,
       transparent: true,
-      opacity: 0.85,
+      opacity: 0.42,
     });
-    for (let x = -0.95; x <= 0.95; x += 0.32) {
-      for (let z = -0.35; z <= 0.35; z += 0.35) {
-        const lineGeo = new THREE.BufferGeometry().setFromPoints([
-          new THREE.Vector3(x, 0.85, z),
-          new THREE.Vector3(x, 0.97, z),
-        ]);
-        const line = new THREE.Line(lineGeo, fieldLineMat);
-        fieldGroup.add(line);
-      }
-    }
-    fieldGroup.visible = false;
-    deviceGroup.add(fieldGroup);
+    const waveWireMesh = new THREE.Mesh(waveGeo, waveWireMat);
+    waveGroup.add(waveMesh, waveWireMesh);
+    physicsGroup.add(waveGroup);
 
-    // 6. Electron Wavepacket in Channel (Stage 3 & 4: Coherent wave)
-    const waveGroup = new THREE.Group();
-    const waveSegments = 48;
-    const waveGeo = new THREE.BufferGeometry();
-    const wavePositions = new Float32Array(waveSegments * 3);
-    waveGeo.setAttribute('position', new THREE.BufferAttribute(wavePositions, 3));
-    const waveMat = new THREE.LineBasicMaterial({ color: 0x8b5cf6, linewidth: 3 });
-    const waveLine = new THREE.Line(waveGeo, waveMat);
-    waveGroup.add(waveLine);
-    waveGroup.position.set(0, 0.82, 0);
-    waveGroup.visible = false;
-    deviceGroup.add(waveGroup);
-
-    // 7. Stored Charge Cloud in Floating Gate (Stage 5 & 6)
-    const chargeGroup = new THREE.Group();
-    const chargeGeo = new THREE.SphereGeometry(0.045, 12, 12);
-    const chargeMat = new THREE.MeshBasicMaterial({ color: 0xf59e0b });
-    const chargeParticles = [];
-    const maxChargeCount = 28;
-
-    for (let i = 0; i < maxChargeCount; i++) {
-      const p = new THREE.Mesh(chargeGeo, chargeMat);
-      p.position.set(
-        (Math.random() - 0.5) * 1.8,
-        1.175 + (Math.random() - 0.5) * 0.32,
-        (Math.random() - 0.5) * 0.8
+    // C) 32 Bright Source -> Channel -> Drain Conduction Electrons (With Real Pinch-Off Repulsion!)
+    const carrierGroup = new THREE.Group();
+    const sphereGeo = new THREE.SphereGeometry(0.036, 14, 14);
+    const carriers = [];
+    for (let i = 0; i < 32; i++) {
+      const carrierHolder = new THREE.Group();
+      const core = new THREE.Mesh(
+        sphereGeo,
+        new THREE.MeshBasicMaterial({ color: 0x06b6d4 })
       );
-      p.userData = {
-        basePos: p.position.clone(),
-        phase: Math.random() * Math.PI * 2,
-        speed: 1.2 + Math.random() * 1.8,
+      const halo = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: glowCyan, transparent: true, opacity: 0.92, depthWrite: false })
+      );
+      halo.scale.set(0.18, 0.18, 1);
+      carrierHolder.add(core, halo);
+      carrierHolder.userData = {
+        x: -0.92 + ((i * 0.618) % 1) * 1.84,
+        zProgress: (i / 32),
+        speed: 0.0085 + (i % 5) * 0.0022,
+        phase: i * 1.37,
+        direction: 1,
+        bounceZ: -0.32 - (i % 4) * 0.05,
       };
-      chargeGroup.add(p);
-      chargeParticles.push(p);
+      carrierGroup.add(carrierHolder);
+      carriers.push({ holder: carrierHolder, core, halo });
     }
-    chargeGroup.visible = false;
-    deviceGroup.add(chargeGroup);
+    physicsGroup.add(carrierGroup);
 
-    // 8. Tunnelling Pulse Stream (Through oxide into FG)
-    const injectionStreamGroup = new THREE.Group();
-    const streamGeo = new THREE.SphereGeometry(0.04, 10, 10);
-    const streamMat = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
-    const streamParticles = [];
-    for (let i = 0; i < 22; i++) {
-      const sp = new THREE.Mesh(streamGeo, streamMat);
-      sp.position.set((Math.random() - 0.5) * 1.8, 0.82, (Math.random() - 0.5) * 0.7);
-      sp.userData = {
-        progress: Math.random(),
-        speed: 0.024 + Math.random() * 0.028,
-        baseX: sp.position.x,
-        baseZ: sp.position.z,
+    // D) Fowler–Nordheim Quantum Tunneling Electron Flux (Channel -> Oxide -> Floating Gate)
+    const tunnelFluxGroup = new THREE.Group();
+    const tunnelPackets = [];
+    for (let i = 0; i < 24; i++) {
+      const pkt = new THREE.Group();
+      const sphere = new THREE.Mesh(
+        new THREE.SphereGeometry(0.032, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xf8fafc })
+      );
+      const glow = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: glowCyan, transparent: true, opacity: 0.95, depthWrite: false })
+      );
+      glow.scale.set(0.21, 0.21, 1);
+      pkt.add(sphere, glow);
+      pkt.userData = {
+        progress: i / 24,
+        speed: 0.011 + (i % 4) * 0.0028,
+        baseX: ((i % 6) - 2.5) * 0.34,
+        baseZ: ((Math.floor(i / 6) % 4) - 1.5) * 0.22,
       };
-      injectionStreamGroup.add(sp);
-      streamParticles.push(sp);
+      tunnelFluxGroup.add(pkt);
+      tunnelPackets.push(pkt);
     }
-    injectionStreamGroup.visible = false;
-    deviceGroup.add(injectionStreamGroup);
+    physicsGroup.add(tunnelFluxGroup);
 
-    // 9. Interactive Orbit & Pan Controls
-    let isDragging = false;
-    let isPanning = false;
-    let prevMouse = { x: 0, y: 0 };
+    // E) Trapped Floating-Gate Electrons (Orbital Quantum Well Cloud inside Poly-1)
+    const trappedGroup = new THREE.Group();
+    const trappedElectrons = [];
+    for (let i = 0; i < 36; i++) {
+      const node = new THREE.Group();
+      const eSphere = new THREE.Mesh(
+        new THREE.SphereGeometry(0.030, 12, 12),
+        new THREE.MeshBasicMaterial({ color: 0xfef3c7 })
+      );
+      const eHalo = new THREE.Sprite(
+        new THREE.SpriteMaterial({ map: glowAmber, transparent: true, opacity: 0.95, depthWrite: false })
+      );
+      eHalo.scale.set(0.20, 0.20, 1);
+      node.add(eSphere, eHalo);
+      node.userData = {
+        bx: ((i % 9) - 4) * 0.22,
+        by: ((Math.floor(i / 9) % 2) - 0.5) * 0.14,
+        bz: (Math.floor(i / 18) - 0.5) * 0.44,
+        phase: i * 0.95,
+        speed: 1.5 + (i % 5) * 0.35,
+      };
+      trappedGroup.add(node);
+      trappedElectrons.push(node);
+    }
+    physicsGroup.add(trappedGroup);
 
-    const cameraPresets = {
-      manufacturing: { radius: 7.6, phi: 1.16, theta: 0.65, lookAt: new THREE.Vector3(0, 1.25, 0) },
-      cross_section: { radius: 6.6, phi: 1.22, theta: 0.42, lookAt: new THREE.Vector3(0, 1.15, 0) },
-      quantum: { radius: 4.8, phi: 1.25, theta: 0.55, lookAt: new THREE.Vector3(0, 1.05, 0) },
-      exploded: { radius: 9.4, phi: 1.08, theta: 0.72, lookAt: new THREE.Vector3(0, 1.85, 0) },
+    // Layer Offset Targets (Assembled vs Exploded)
+    const targetY = {
+      assembled: {
+        substrate: 0,
+        source: 0,
+        drain: 0,
+        channel: 0,
+        tunnel_oxide: 0,
+        floating_gate: 0,
+        ipd: 0,
+        control_gate: 0,
+      },
+      exploded: {
+        substrate: -0.35,
+        source: -0.05,
+        drain: -0.05,
+        channel: 0.28,
+        tunnel_oxide: 0.68,
+        floating_gate: 1.25,
+        ipd: 1.85,
+        control_gate: 2.55,
+      },
     };
+    const currentLayerOffsets = { ...targetY.assembled };
 
-    let spherical = { radius: 7.6, phi: 1.16, theta: 0.65 };
-    let panOffset = new THREE.Vector3(0, 1.25, 0);
+    // Anchor 3D positions for SVG pin labels
+    const anchorPoints = new Map([
+      ['control_gate', new THREE.Vector3(1.45, 1.72, 0.25)],
+      ['ipd', new THREE.Vector3(1.18, 1.38, -0.35)],
+      ['floating_gate', new THREE.Vector3(1.16, 1.18, 0.35)],
+      ['drain', new THREE.Vector3(1.15, 1.45, 1.05)],
+      ['source', new THREE.Vector3(-1.15, 1.45, -1.05)],
+      ['channel', new THREE.Vector3(-1.15, 0.82, 0.0)],
+      ['tunnel_oxide', new THREE.Vector3(-1.18, 0.93, 0.35)],
+      ['substrate', new THREE.Vector3(-1.65, 0.35, 0.65)],
+    ]);
 
-    let targetSpherical = { ...spherical };
-    let targetLookAt = panOffset.clone();
-
-    const updateCamera = () => {
-      camera.position.x = panOffset.x + spherical.radius * Math.sin(spherical.phi) * Math.sin(spherical.theta);
-      camera.position.y = panOffset.y + spherical.radius * Math.cos(spherical.phi);
-      camera.position.z = panOffset.z + spherical.radius * Math.sin(spherical.phi) * Math.cos(spherical.theta);
-      camera.lookAt(panOffset);
-    };
-    updateCamera();
-
-    const onPointerDown = (e) => {
-      if (e.button === 2) {
-        isPanning = true;
-      } else {
-        isDragging = true;
-      }
-      prevMouse = { x: e.clientX, y: e.clientY };
-    };
-
-    const onPointerMove = (e) => {
-      const dx = (e.clientX - prevMouse.x) * 0.0055;
-      const dy = (e.clientY - prevMouse.y) * 0.0055;
-
-      if (isDragging) {
-        spherical.theta -= dx;
-        spherical.phi = Math.max(0.15, Math.min(Math.PI / 2 - 0.05, spherical.phi - dy));
-        targetSpherical.theta = spherical.theta;
-        targetSpherical.phi = spherical.phi;
-        updateCamera();
-      } else if (isPanning) {
-        panOffset.x -= dx;
-        panOffset.y += dy;
-        targetLookAt.copy(panOffset);
-        updateCamera();
-      }
-      prevMouse = { x: e.clientX, y: e.clientY };
-    };
-
-    const onPointerUp = () => {
-      isDragging = false;
-      isPanning = false;
-    };
-
-    const onWheel = (e) => {
-      e.preventDefault();
-      spherical.radius = Math.max(3.2, Math.min(16.0, spherical.radius + e.deltaY * 0.005));
-      targetSpherical.radius = spherical.radius;
-      updateCamera();
-    };
-
-    const onContextMenu = (e) => e.preventDefault();
-
-    // Raycast click component inspection
+    // Raycasting on click
     const raycaster = new THREE.Raycaster();
-    const mouseCoord = new THREE.Vector2();
-
-    const onClick = (e) => {
-      const rect = container.getBoundingClientRect();
-      mouseCoord.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
-      mouseCoord.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
-
-      raycaster.setFromCamera(mouseCoord, camera);
-      const meshes = [];
-      meshesMap.forEach((m) => {
-        if (m.isMesh) meshes.push(m);
-      });
-
-      const hits = raycaster.intersectObjects(meshes, false);
+    const pointer = new THREE.Vector2();
+    const onPointerDown = (e) => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(clickableMeshes, true);
       if (hits.length > 0) {
-        const hit = hits[0].object;
-        const compId = hit.userData.id;
+        const compId = hits[0].object.userData.compId;
         if (compId && selectCallbackRef.current) {
           selectCallbackRef.current(compId);
+          setShowInspectionCard(true);
         }
       }
     };
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
 
-    container.addEventListener('pointerdown', onPointerDown);
-    window.addEventListener('pointermove', onPointerMove);
-    window.addEventListener('pointerup', onPointerUp);
-    container.addEventListener('wheel', onWheel, { passive: false });
-    container.addEventListener('contextmenu', onContextMenu);
-    container.addEventListener('click', onClick);
-
-    // Target positions for smooth vertical layer lerping in exploded mode
-    // Notice: Substrate, STI, Source, Drain and Channel remain physically integrated at base!
-    const targetYOffsets = {
-      assembled: { substrate: 0.425, source: 0.0, drain: 0.0, channel: 0.815, tunnel_oxide: 0.90, floating_gate: 1.175, ipd: 1.48, control_gate: 1.83 },
-      exploded: { substrate: 0.425, source: 0.0, drain: 0.0, channel: 0.815, tunnel_oxide: 1.50, floating_gate: 2.25, ipd: 3.00, control_gate: 3.85 },
-      cross_section: { substrate: 0.425, source: 0.0, drain: 0.0, channel: 0.815, tunnel_oxide: 0.90, floating_gate: 1.175, ipd: 1.48, control_gate: 1.83 },
+    const onResize = () => {
+      if (!container) return;
+      const w = container.clientWidth || 820;
+      const h = container.clientHeight || 560;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+      setContainerSize({ width: w, height: h });
     };
+    window.addEventListener('resize', onResize);
 
-    let targetPositions = targetYOffsets[viewMode] || targetYOffsets.assembled;
-
-    // Projected 2D screen positions for labels
     const tempVec = new THREE.Vector3();
-
-    // 10. Animation Loop
-    let animId;
-    let clock = new THREE.Clock();
+    let frameId;
     let frameCounter = 0;
+    let lastTime = performance.now();
+    let elapsed = 0;
 
-    const animate = () => {
-      animId = requestAnimationFrame(animate);
-      const elapsed = clock.getElapsedTime();
+    const animate = (now) => {
+      frameId = requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000);
+      lastTime = now;
+      elapsed += dt;
       frameCounter++;
 
-      // Smooth vertical lerping for exploded view transitions
-      meshesMap.forEach((mesh, id) => {
-        const ty = targetPositions[id];
-        if (ty !== undefined) {
-          if (id === 'source' || id === 'drain') {
-            mesh.position.y += (ty - mesh.position.y) * 0.12;
-          } else {
-            mesh.position.y += (ty - mesh.position.y) * 0.12;
-          }
+      const st = simRef.current;
+
+      // 1. Advance Video-Editing Director Timeline if playing
+      if (st.isPlaying) {
+        let nextP = st.timelineProgress + dt * 0.048 * st.playbackSpeed;
+        if (nextP >= 1.0) nextP = 0.0;
+        st.timelineProgress = nextP;
+        const nextStage = Math.min(5, Math.floor(nextP * 6));
+        if (nextStage !== st.stageIdx) {
+          st.stageIdx = nextStage;
+          st.setStageIdx(nextStage);
+        }
+        if (frameCounter % 3 === 0) {
+          st.setTimelineProgress(nextP);
+        }
+      }
+
+      // 2. Smooth Director Camera Choreography vs OrbitControls
+      if (st.autoDirectorCamera) {
+        const shot = sampleCameraSequence(DIRECTOR_CAMERA_KEYFRAMES, st.timelineProgress);
+        camera.position.lerp(shot.pos, 0.065);
+        orbit.target.lerp(shot.target, 0.065);
+        camera.fov += (shot.fov - camera.fov) * 0.065;
+        camera.updateProjectionMatrix();
+      }
+      orbit.update();
+
+      // 3. Apply Optical Cutaway vs Solid vs Cross-Section
+      const activeClip =
+        st.viewMode === 'cross_section'
+          ? st.crossSectionAxis === 'wordline'
+            ? [clipWordline]
+            : [clipBitline]
+          : [];
+      const allDeviceMats = [subMat, stiMat, sdMat, silicideMat, chanMat, toxMat, fgMat, ipdMat, spacerMat, cgMat];
+      allDeviceMats.forEach((m) => {
+        if (m.clippingPlanes !== activeClip) {
+          m.clippingPlanes = activeClip;
+          m.needsUpdate = true;
         }
       });
 
-      // Smooth camera interpolation towards target preset
-      if (!isDragging && !isPanning) {
-        spherical.radius += (targetSpherical.radius - spherical.radius) * 0.08;
-        spherical.phi += (targetSpherical.phi - spherical.phi) * 0.08;
-        spherical.theta += (targetSpherical.theta - spherical.theta) * 0.08;
-        panOffset.lerp(targetLookAt, 0.08);
+      const useOptical = st.opticalCutaway && st.viewMode === 'assembled';
+      cutawayShellMaterials.forEach(({ mat, opticalOpacity, solidOpacity }) => {
+        const targetOp = useOptical ? opticalOpacity : solidOpacity;
+        mat.opacity += (targetOp - mat.opacity) * 0.14;
+      });
 
-        // Gentle museum idle turntable rotation in Stage 1 assembled mode
-        if (lastStageRef.current === 1 && internalViewType === 'manufacturing') {
-          spherical.theta += 0.0006;
-          targetSpherical.theta = spherical.theta;
+      // 4. Smooth Layer Exploded Offsets & Oxide Thickness Scaling
+      const toxScaleY = Math.max(0.55, Math.min(2.1, st.oxideNm / 9.0));
+      toxGroup.scale.y += (toxScaleY - toxGroup.scale.y) * 0.12;
+      const toxYDelta = (toxScaleY - 1.0) * 0.07;
+
+      const modeKey = st.viewMode === 'exploded' ? 'exploded' : 'assembled';
+      meshesMap.forEach((mesh, id) => {
+        let tgtY = targetY[modeKey][id] || 0;
+        if (id === 'floating_gate' || id === 'ipd' || id === 'control_gate') {
+          tgtY += toxYDelta;
         }
-        updateCamera();
-      }
+        currentLayerOffsets[id] += (tgtY - currentLayerOffsets[id]) * 0.10;
+        mesh.position.y = currentLayerOffsets[id];
+      });
 
-      // Animate electron wavepacket in channel (Stage 3 & 4)
-      if (waveGroup.visible) {
-        const positions = waveLine.geometry.attributes.position.array;
-        for (let i = 0; i < waveSegments; i++) {
-          const x = (i / waveSegments) * 2.4 - 1.2;
-          const y = Math.sin(x * 8 - elapsed * 4) * 0.08;
-          positions[i * 3] = x;
-          positions[i * 3 + 1] = y;
-          positions[i * 3 + 2] = 0;
-        }
-        waveLine.geometry.attributes.position.needsUpdate = true;
-      }
+      // 5. Highlight active selected component subtly
+      if (st.pulseFlash > 0) st.pulseFlash = Math.max(0, st.pulseFlash - dt * 1.4);
 
-      // Animate warm amber stored charge in floating gate (Stage 5 & 6)
-      if (chargeGroup.visible && meshesMap.has('floating_gate')) {
-        const fgY = meshesMap.get('floating_gate').position.y;
-        chargeParticles.forEach((p) => {
-          p.position.y = fgY + (p.userData.basePos.y - 1.175) + Math.sin(elapsed * p.userData.speed + p.userData.phase) * 0.02;
+      const fgOffset = currentLayerOffsets.floating_gate || 0;
+      const toxOffset = currentLayerOffsets.tunnel_oxide || 0;
+      const chanOffset = currentLayerOffsets.channel || 0;
+
+      // 6. REAL PHYSICS: Vertical Electric Field Cones
+      const phy = st.physics;
+      const showEField = st.showField || phy.fieldGvm >= 0.35 || st.stageIdx === 1 || st.stageIdx === 2 || st.stageIdx === 3;
+      fieldGroup.visible = showEField && st.viewMode !== 'exploded';
+      if (fieldGroup.visible) {
+        const speed = 0.35 + Math.min(1.5, phy.fieldGvm * 0.9);
+        const coneScale = Math.max(0.65, Math.min(1.35, 0.55 + phy.fieldGvm * 0.45));
+        fieldCones.forEach((c) => {
+          c.userData.phase = (c.userData.phase + dt * speed) % 1.0;
+          c.position.y = 1.08 + toxOffset - c.userData.phase * 0.22;
+          c.scale.setScalar(coneScale);
+          c.material.opacity = Math.sin(c.userData.phase * Math.PI) * 0.85;
         });
       }
 
-      // Animate tunneling injection stream
-      if (injectionStreamGroup.visible) {
-        streamParticles.forEach((sp) => {
-          sp.userData.progress += sp.userData.speed;
-          if (sp.userData.progress > 1.0) sp.userData.progress = 0;
-          sp.position.y = 0.82 + sp.userData.progress * (1.22 - 0.82);
-          sp.position.x = sp.userData.baseX + Math.sin(sp.userData.progress * Math.PI * 4) * 0.035;
+      // 7. REAL PHYSICS: 3D Schrödinger Wavefunction Driven Directly by calculateTunneling()!
+      const showWaveFn = st.showWave || phy.tunnelingActive || st.stageIdx === 2 || st.stageIdx === 3;
+      waveGroup.visible = showWaveFn && st.viewMode !== 'exploded';
+      if (waveGroup.visible && phy.points && phy.points.length > 0) {
+        const pts = phy.points;
+        const posAttr = waveGeo.attributes.position.array;
+        const colAttr = waveGeo.attributes.color.array;
+        const isTunnel = phy.tunnelingActive;
+
+        for (let iz = 0; iz <= waveNz; iz++) {
+          const z = (iz / waveNz - 0.5) * 0.78;
+          for (let ix = 0; ix <= waveNx; ix++) {
+            const u = ix / waveNx; // 0 (Channel) -> 1 (Floating Gate)
+            const ptIdx = Math.min(pts.length - 1, Math.floor(u * (pts.length - 1)));
+            const pt = pts[ptIdx];
+            const idx = (iz * (waveNx + 1) + ix) * 3;
+
+            // Vertical coordinate rises from Channel across Tunnel Oxide into Poly-1
+            const yBase = 0.82 + chanOffset + u * (0.44 + toxYDelta);
+            const realAmp = pt.re * Math.cos(elapsed * 6.0 - u * 4.0) - pt.im * Math.sin(elapsed * 6.0 - u * 4.0);
+            const scaledAmp = Math.max(-0.075, Math.min(0.075, realAmp * (isTunnel ? 0.065 : 0.045)));
+
+            // Spatial color: Teal channel -> Cyan SiO2 decay -> Amber trapped Floating Gate
+            let r = 0.05, g = 0.58, b = 0.53;
+            if (u > 0.34 && u < 0.70) {
+              r = 0.01; g = 0.52; b = 0.82;
+            } else if (u >= 0.70) {
+              r = isTunnel ? 0.92 : 0.65;
+              g = isTunnel ? 0.52 : 0.25;
+              b = isTunnel ? 0.05 : 0.72;
+            }
+
+            posAttr[idx] = (u - 0.5) * 2.05;
+            posAttr[idx + 1] = yBase + scaledAmp;
+            posAttr[idx + 2] = z;
+
+            colAttr[idx] = r;
+            colAttr[idx + 1] = g;
+            colAttr[idx + 2] = b;
+          }
+        }
+        waveGeo.attributes.position.needsUpdate = true;
+        waveGeo.attributes.color.needsUpdate = true;
+      }
+
+      // 8. REAL PHYSICS: Source -> Channel -> Drain Carriers + Thermal Jitter + Pinch-Off Deflection
+      carrierGroup.visible = st.viewMode !== 'exploded';
+      const inEquilibrium = st.stageIdx === 0 && st.gateV < 1.0;
+      const inPinchOff = phy.isPinchedOff || st.stageIdx === 4 || st.stageIdx === 5;
+      carriers.forEach(({ holder, core, halo }) => {
+        const ud = holder.userData;
+        if (inEquilibrium) {
+          // Thermal Brownian vibration in Source (z < -0.7) and Drain (z > +0.7)
+          const side = ud.phase % 2 > 1 ? 1 : -1;
+          holder.position.set(
+            ud.x,
+            0.78 + Math.sin(elapsed * 4 + ud.phase) * 0.03,
+            side * 0.92 + Math.cos(elapsed * 3.2 + ud.phase) * 0.14
+          );
+          core.material.color.setHex(0x38bdf8);
+          halo.material.map = glowCyan;
+        } else if (inPinchOff) {
+          // Incoming electrons from Source visibly bounce/deflect at depletion barrier under trapped FG!
+          ud.zProgress += dt * 0.95 * ud.direction;
+          if (ud.zProgress > 1.0) {
+            ud.zProgress = 1.0;
+            ud.direction = -1;
+          } else if (ud.zProgress < 0.0) {
+            ud.zProgress = 0.0;
+            ud.direction = 1;
+          }
+          const zPos = -1.12 + ud.zProgress * (ud.bounceZ + 1.12);
+          holder.position.set(ud.x, 0.82 + chanOffset + Math.sin(elapsed * 6 + ud.phase) * 0.015, zPos);
+          const nearBarrier = ud.zProgress > 0.78;
+          core.material.color.setHex(nearBarrier ? 0xf59e0b : 0x06b6d4);
+          halo.material.map = nearBarrier ? glowRed : glowCyan;
+        } else {
+          // Active Channel Inversion Drift: Source (-1.15) -> Channel -> Drain (+1.15)
+          const speedBoost = 1.0 + Math.max(0, phy.effVg - 2) * 0.08;
+          ud.zProgress = (ud.zProgress + dt * (0.48 + (ud.speed * 18)) * speedBoost) % 1.0;
+          const zPos = -1.15 + ud.zProgress * 2.30;
+          holder.position.set(
+            ud.x + Math.sin(ud.zProgress * Math.PI * 4 + ud.phase) * 0.03,
+            0.825 + chanOffset,
+            zPos
+          );
+          core.material.color.setHex(0x06b6d4);
+          halo.material.map = glowCyan;
+        }
+      });
+
+      // 9. REAL PHYSICS: Fowler–Nordheim Quantum Tunneling Beam (Channel -> Oxide -> Floating Gate)
+      tunnelFluxGroup.visible = phy.tunnelingActive && st.viewMode !== 'exploded';
+      if (tunnelFluxGroup.visible) {
+        const tunnelRate = Math.max(0.7, Math.min(2.4, phy.fieldGvm * 1.15));
+        tunnelPackets.forEach((pkt) => {
+          pkt.userData.progress = (pkt.userData.progress + dt * pkt.userData.speed * 42 * tunnelRate) % 1.0;
+          const t = pkt.userData.progress;
+          const startY = 0.84 + chanOffset;
+          const endY = 1.24 + fgOffset;
+          pkt.position.set(
+            pkt.userData.baseX + Math.sin(t * Math.PI * 3 + elapsed * 5) * 0.045,
+            startY + t * (endY - startY),
+            pkt.userData.baseZ + Math.cos(t * Math.PI * 2 + elapsed * 4) * 0.03
+          );
+          const fade = Math.sin(t * Math.PI);
+          pkt.scale.setScalar(0.75 + fade * 0.55);
+          pkt.children[1].material.opacity = fade * 0.95;
         });
       }
 
-      // Project 3D anchor points to 2D container pixel coordinates every 2 frames
+      // 10. REAL PHYSICS: Trapped Electrons Inside Poly-1 Floating Gate
+      const activeCount = Math.min(
+        36,
+        Math.round(Math.max(st.stageIdx >= 3 ? 16 : 0, (phy.effCharge / 1.4) * 36))
+      );
+      trappedGroup.visible = activeCount > 0;
+      fgMat.emissiveIntensity = 0.06 + (activeCount / 36) * 0.28 + st.pulseFlash * 0.35;
+      trappedElectrons.forEach((node, idx) => {
+        node.visible = idx < activeCount;
+        if (node.visible) {
+          const ud = node.userData;
+          node.position.set(
+            ud.bx + Math.cos(elapsed * 0.9 + ud.phase) * 0.04,
+            1.18 + fgOffset + ud.by + Math.sin(elapsed * ud.speed + ud.phase) * 0.032,
+            ud.bz + Math.sin(elapsed * 1.1 + ud.phase) * 0.04
+          );
+        }
+      });
+
+      // 11. Update 2D projected anchor coordinates for leader lines
       if (frameCounter % 2 === 0 && container.clientWidth > 0 && container.clientHeight > 0) {
-        const w = container.clientWidth;
-        const h = container.clientHeight;
-        const newCoords = {};
-
-        anchorPointsMap.forEach((baseAnchor, compId) => {
-          const mesh = meshesMap.get(compId);
+        const cw = container.clientWidth;
+        const ch = container.clientHeight;
+        const nextCoords = {};
+        anchorPoints.forEach((basePos, id) => {
+          const mesh = meshesMap.get(id);
           if (mesh) {
-            tempVec.copy(baseAnchor);
-            tempVec.y = mesh.position.y + (baseAnchor.y - (targetYOffsets.assembled[compId] || baseAnchor.y));
+            tempVec.copy(basePos);
+            tempVec.y += mesh.position.y;
             tempVec.project(camera);
-
-            const x = (tempVec.x * 0.5 + 0.5) * w;
-            const y = (-(tempVec.y * 0.5) + 0.5) * h;
-            const visible = tempVec.z < 1.0;
-            newCoords[compId] = { x, y, visible };
+            if (tempVec.z < 1) {
+              nextCoords[id] = {
+                x: (tempVec.x * 0.5 + 0.5) * cw,
+                y: (-tempVec.y * 0.5 + 0.5) * ch,
+              };
+            }
           }
         });
-
-        setLabelCoords(newCoords);
+        setLabelCoords(nextCoords);
       }
 
       renderer.render(scene, camera);
     };
 
-    animate();
-
-    // Resize handling
-    const resizeObserver = new ResizeObserver(() => {
-      if (!container) return;
-      const w = container.clientWidth;
-      const h = container.clientHeight;
-      setContainerSize({ width: w, height: h });
-      camera.aspect = w / h;
-      camera.updateProjectionMatrix();
-      renderer.setSize(w, h);
-    });
-    resizeObserver.observe(container);
-
-    // Cleanup & methods attached to container
-    container._cleanup = () => {
-      cancelAnimationFrame(animId);
-      container.removeEventListener('pointerdown', onPointerDown);
-      window.removeEventListener('pointermove', onPointerMove);
-      window.removeEventListener('pointerup', onPointerUp);
-      container.removeEventListener('wheel', onWheel);
-      container.removeEventListener('contextmenu', onContextMenu);
-      container.removeEventListener('click', onClick);
-      resizeObserver.disconnect();
-      if (renderer.domElement && renderer.domElement.parentNode) {
-        renderer.domElement.parentNode.removeChild(renderer.domElement);
-      }
-      renderer.dispose();
-    };
-
-    // Update viewing modes and clipping planes
-    container._updateViewMode = (mode, csAxis) => {
-      targetPositions = targetYOffsets[mode] || targetYOffsets.assembled;
-      const isCrossSection = mode === 'cross_section';
-
-      let activePlanes = [];
-      if (isCrossSection) {
-        if (csAxis === 'bitline') {
-          activePlanes = [clipPlaneBL];
-        } else if (csAxis === 'wordline') {
-          activePlanes = [clipPlaneWL];
-        } else {
-          // Quarter-cutaway
-          activePlanes = [clipPlaneBL, clipPlaneWL];
-        }
-      }
-
-      allMaterials.forEach((mat) => {
-        mat.clippingPlanes = activePlanes;
-        mat.clipShadows = isCrossSection;
-      });
-
-      // Camera preset glide
-      let preset = cameraPresets.manufacturing;
-      if (mode === 'exploded') {
-        preset = cameraPresets.exploded;
-      } else if (isCrossSection) {
-        preset = cameraPresets.cross_section;
-      }
-      targetSpherical.radius = preset.radius;
-      targetSpherical.phi = preset.phi;
-      targetSpherical.theta = preset.theta;
-      targetLookAt.copy(preset.lookAt);
-    };
-
-    // Highlight selected component
-    container._updateHighlight = (selectedId) => {
-      meshesMap.forEach((mesh, id) => {
-        const outline = outlinesMap.get(id);
-        const isSel = id === selectedId;
-        if (outline) {
-          outline.material.color.set(isSel ? 0x2563eb : 0x1e293b);
-          outline.material.opacity = isSel ? 0.95 : 0.18;
-        }
-      });
-    };
-
-    // Smooth stage transitions
-    container._onStageTransition = (newStage) => {
-      lastStageRef.current = newStage;
-
-      if (newStage === 2 || newStage === 3 || newStage === 4) {
-        // Zoom closer towards oxide barrier & channel
-        targetSpherical.radius = 6.2;
-        targetLookAt.set(0, 1.05, 0);
-      } else if (newStage === 5 || newStage === 6) {
-        // View floating gate and full device
-        targetSpherical.radius = 7.6;
-        targetLookAt.set(0, 1.25, 0);
-      }
-    };
-
-    container._updateStageVisuals = (stg, volt, chg, tunneling) => {
-      fieldGroup.visible = stg === 2 || volt >= 12;
-      waveGroup.visible = stg === 3 || stg === 4;
-
-      const hasCharge = chg > 0.05 || stg >= 5;
-      chargeGroup.visible = hasCharge;
-      if (hasCharge) {
-        const count = Math.min(maxChargeCount, Math.max(4, Math.round((chg / 0.42) * maxChargeCount)));
-        chargeParticles.forEach((p, i) => { p.visible = i < count; });
-      }
-
-      injectionStreamGroup.visible = tunneling || stg === 4;
-    };
-
-    container._triggerPulseAnimation = () => {
-      injectionStreamGroup.visible = true;
-      setTimeout(() => {
-        injectionStreamGroup.visible = false;
-      }, 1400);
-    };
-
-    container._resetCamera = () => {
-      const preset = cameraPresets.manufacturing;
-      targetSpherical.radius = preset.radius;
-      targetSpherical.phi = preset.phi;
-      targetSpherical.theta = preset.theta;
-      targetLookAt.copy(preset.lookAt);
-    };
+    frameId = requestAnimationFrame(animate);
 
     return () => {
-      if (container._cleanup) container._cleanup();
+      cancelAnimationFrame(frameId);
+      orbit.removeEventListener('start', onOrbitStart);
+      orbit.dispose();
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('resize', onResize);
+      cleanupEnv();
+      renderer.dispose();
     };
-  }, []); // Mount
-
-  // Update viewMode and cross section
-  useEffect(() => {
-    if (containerRef.current?._updateViewMode) {
-      containerRef.current._updateViewMode(viewMode, crossSectionAxis);
-    }
-  }, [viewMode, crossSectionAxis]);
-
-  // Update highlight
-  useEffect(() => {
-    if (containerRef.current?._updateHighlight) {
-      containerRef.current._updateHighlight(activeSelected);
-    }
-  }, [activeSelected]);
-
-  // Stage transition
-  useEffect(() => {
-    if (containerRef.current?._onStageTransition) {
-      containerRef.current._onStageTransition(activeStageIndex + 1);
-    }
-  }, [activeStageIndex]);
-
-  // Visual effects
-  useEffect(() => {
-    if (containerRef.current?._updateStageVisuals) {
-      containerRef.current._updateStageVisuals(
-        activeStageIndex + 1,
-        gateVoltageV,
-        storedChargeFc,
-        isTunnelling
-      );
-    }
-  }, [activeStageIndex, gateVoltageV, storedChargeFc, isTunnelling]);
-
-  // Pulse animation trigger
-  useEffect(() => {
-    if (pulseTrigger > 0 && containerRef.current?._triggerPulseAnimation) {
-      containerRef.current._triggerPulseAnimation();
-    }
-  }, [pulseTrigger]);
-
-  // Camera reset trigger
-  useEffect(() => {
-    const rKey = resetTrigger || resetKey || 0;
-    if (rKey > 0 && containerRef.current?._resetCamera) {
-      containerRef.current._resetCamera();
-    }
   }, [resetTrigger, resetKey]);
 
-  // Group components by side for stable non-overlapping vertical label slots
-  const leftItems = [
-    COMPONENT_DETAILS.source,
-    COMPONENT_DETAILS.channel,
-    COMPONENT_DETAILS.tunnel_oxide,
-    COMPONENT_DETAILS.substrate,
-  ];
-
-  const rightItems = [
-    COMPONENT_DETAILS.control_gate,
-    COMPONENT_DETAILS.ipd,
-    COMPONENT_DETAILS.floating_gate,
-    COMPONENT_DETAILS.drain,
-  ];
-
-  const getSlotY = (slotIndex, totalSlots = 4) => {
-    const topMargin = 85;
-    const availableHeight = Math.max(260, containerSize.height - 200);
-    const step = availableHeight / (totalSlots - 1);
-    return topMargin + slotIndex * step;
+  const handleStageSelect = (idx) => {
+    const clamped = Math.max(0, Math.min(5, idx));
+    setActiveStageIndex(clamped);
+    const p = clamped / 6 + 0.06;
+    setTimelineProgress(p);
+    simRef.current.timelineProgress = p;
+    simRef.current.stageIdx = clamped;
+    setAutoDirectorCamera(true);
+    simRef.current.autoDirectorCamera = true;
   };
 
+  const handleScrub = (e) => {
+    const p = parseFloat(e.target.value);
+    setTimelineProgress(p);
+    simRef.current.timelineProgress = p;
+    const idx = Math.min(5, Math.floor(p * 6));
+    setActiveStageIndex(idx);
+    simRef.current.stageIdx = idx;
+    setAutoDirectorCamera(true);
+    simRef.current.autoDirectorCamera = true;
+  };
+
+  const labelEntries = Object.values(COMPONENT_DETAILS);
+
   return (
-    <div style={{ position: 'relative', width: '100%', height: '100%', minHeight: '560px', userSelect: 'none' }}>
-      {/* 3D WebGL Canvas */}
-      <div ref={containerRef} style={{ width: '100%', height: '100%', minHeight: '560px' }} />
-
-      {/* Real-time Scientific Telemetry HUD Overlay (Top Center) */}
+    <div
+      ref={outerWrapperRef}
+      style={{
+        position: isMaximized ? 'fixed' : 'relative',
+        inset: isMaximized ? 0 : 'auto',
+        zIndex: isMaximized ? 9999 : 1,
+        width: '100%',
+        height: isMaximized ? '100vh' : 'auto',
+        background: '#ffffff',
+        border: '1px solid #cbd5e1',
+        borderRadius: isMaximized ? 0 : '12px',
+        overflow: 'hidden',
+        display: 'flex',
+        flexDirection: 'column',
+        color: '#000000',
+        fontFamily: "'Inter', system-ui, sans-serif",
+      }}
+    >
+      {/* Top Precision Engineering Toolbar */}
       <div
         style={{
-          position: 'absolute',
-          top: '12px',
-          left: '50%',
-          transform: 'translateX(-50%)',
           display: 'flex',
           alignItems: 'center',
-          gap: '16px',
-          background: 'rgba(15, 23, 42, 0.88)',
-          backdropFilter: 'blur(8px)',
-          padding: '6px 16px',
-          borderRadius: '24px',
-          border: '1px solid rgba(255, 255, 255, 0.12)',
-          color: '#f8fafc',
-          fontSize: '11px',
-          fontFamily: 'var(--font-mono, monospace)',
-          zIndex: 15,
-          boxShadow: '0 4px 16px rgba(0, 0, 0, 0.15)',
-        }}
-      >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span style={{ color: '#94a3b8' }}>GATE:</span>
-          <strong style={{ color: '#38bdf8' }}>{gateVoltageV.toFixed(1)} V</strong>
-        </div>
-        <div style={{ width: '1px', height: '12px', background: 'rgba(255,255,255,0.2)' }} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span style={{ color: '#94a3b8' }}>E_OX:</span>
-          <strong style={{ color: '#f59e0b' }}>{physicsHud.eFieldGvm} GV/m</strong>
-        </div>
-        <div style={{ width: '1px', height: '12px', background: 'rgba(255,255,255,0.2)' }} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span style={{ color: '#94a3b8' }}>Q_TRAP:</span>
-          <strong style={{ color: '#10b981' }}>{storedChargeFc.toFixed(4)} fC</strong>
-        </div>
-        <div style={{ width: '1px', height: '12px', background: 'rgba(255,255,255,0.2)' }} />
-        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-          <span style={{ color: '#94a3b8' }}>ΔVt:</span>
-          <strong style={{ color: '#c084fc' }}>+{physicsHud.vtShiftV} V</strong>
-        </div>
-      </div>
-
-      {/* SVG Leader Lines Overlay */}
-      <svg
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          width: '100%',
-          height: '100%',
-          pointerEvents: 'none',
-          zIndex: 5,
-        }}
-      >
-        {/* Left Side Leader Lines */}
-        {leftItems.map((item) => {
-          const coord = labelCoords[item.id];
-          if (!coord || !coord.visible) return null;
-          const isSelected = activeSelected === item.id;
-          const labelBoxX = 145;
-          const labelBoxY = getSlotY(item.slotIndex, leftItems.length);
-          const elbowX = Math.min(coord.x - 20, (labelBoxX + coord.x) / 2);
-
-          return (
-            <g key={`leader-${item.id}`}>
-              <path
-                d={`M ${coord.x} ${coord.y} L ${elbowX} ${labelBoxY} L ${labelBoxX} ${labelBoxY}`}
-                fill="none"
-                stroke={isSelected ? '#2563eb' : item.color}
-                strokeWidth={isSelected ? 2 : 1.25}
-                strokeDasharray={isSelected ? 'none' : '3,2'}
-                opacity={isSelected ? 0.95 : 0.65}
-              />
-              <circle
-                cx={coord.x}
-                cy={coord.y}
-                r={isSelected ? 4 : 2.5}
-                fill={isSelected ? '#2563eb' : item.color}
-                stroke="#ffffff"
-                strokeWidth={1}
-              />
-            </g>
-          );
-        })}
-
-        {/* Right Side Leader Lines */}
-        {rightItems.map((item) => {
-          const coord = labelCoords[item.id];
-          if (!coord || !coord.visible) return null;
-          const isSelected = activeSelected === item.id;
-          const labelBoxX = containerSize.width - 155;
-          const labelBoxY = getSlotY(item.slotIndex, rightItems.length);
-          const elbowX = Math.max(coord.x + 20, (labelBoxX + coord.x) / 2);
-
-          return (
-            <g key={`leader-${item.id}`}>
-              <path
-                d={`M ${coord.x} ${coord.y} L ${elbowX} ${labelBoxY} L ${labelBoxX} ${labelBoxY}`}
-                fill="none"
-                stroke={isSelected ? '#2563eb' : item.color}
-                strokeWidth={isSelected ? 2 : 1.25}
-                strokeDasharray={isSelected ? 'none' : '3,2'}
-                opacity={isSelected ? 0.95 : 0.65}
-              />
-              <circle
-                cx={coord.x}
-                cy={coord.y}
-                r={isSelected ? 4 : 2.5}
-                fill={isSelected ? '#2563eb' : item.color}
-                stroke="#ffffff"
-                strokeWidth={1}
-              />
-            </g>
-          );
-        })}
-      </svg>
-
-      {/* LEFT COLUMN: 3D Labels (Source, Channel, Tunnel Oxide, Substrate) */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: '14px',
-          height: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          pointerEvents: 'none',
+          justifyContent: 'space-between',
+          gap: '8px',
+          padding: '8px 14px',
+          background: '#ffffff',
+          borderBottom: '1px solid #e2e8f0',
+          flexWrap: 'wrap',
           zIndex: 10,
         }}
       >
-        {leftItems.map((item) => {
-          const isSelected = activeSelected === item.id;
-          const slotY = getSlotY(item.slotIndex, leftItems.length);
+        <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
+          <span
+            style={{
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              letterSpacing: '0.06em',
+              padding: '3px 8px',
+              background: '#0f172a',
+              color: '#ffffff',
+              borderRadius: '4px',
+            }}
+          >
+            3D NAND CELL · LIVE PHYSICS
+          </span>
+          <span style={{ fontSize: '0.82rem', fontWeight: 700, color: '#000000' }}>
+            {currentStageInfo.title}
+          </span>
+        </div>
 
-          return (
-            <div
-              key={item.id}
-              onClick={() => {
-                if (selectCallbackRef.current) selectCallbackRef.current(item.id);
-                setShowInspectionCard(true);
-              }}
+        {/* View Mode & Cutaway Controls */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            onClick={() => setOpticalCutaway((v) => !v)}
+            style={{
+              padding: '4px 10px',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              borderRadius: '6px',
+              border: '1px solid #0284c7',
+              background: opticalCutaway ? '#e0f2fe' : '#ffffff',
+              color: '#000000',
+              cursor: 'pointer',
+            }}
+            title="Toggle semi-transparent gate stack to inspect live internal electrons"
+          >
+            {opticalCutaway ? '🔬 Optical Cutaway: ON' : '🧱 Solid Stack'}
+          </button>
+
+          {onViewModeChange && (
+            <>
+              {[
+                { key: 'assembled', label: 'Assembled' },
+                { key: 'exploded', label: 'Exploded' },
+                { key: 'cross_section', label: 'Cross-Section' },
+              ].map((m) => (
+                <button
+                  key={m.key}
+                  type="button"
+                  onClick={() => onViewModeChange(m.key)}
+                  style={{
+                    padding: '4px 9px',
+                    fontSize: '0.72rem',
+                    fontWeight: 700,
+                    borderRadius: '6px',
+                    border: viewMode === m.key ? '1.5px solid #000000' : '1px solid #cbd5e1',
+                    background: viewMode === m.key ? '#000000' : '#ffffff',
+                    color: viewMode === m.key ? '#ffffff' : '#000000',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </>
+          )}
+
+          {viewMode === 'cross_section' && (
+            <button
+              type="button"
+              onClick={() => setCrossSectionAxis((a) => (a === 'bitline' ? 'wordline' : 'bitline'))}
               style={{
-                position: 'absolute',
-                top: `${slotY - 14}px`,
-                left: 0,
-                pointerEvents: 'auto',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '4px 10px',
+                padding: '4px 9px',
+                fontSize: '0.72rem',
+                fontWeight: 700,
                 borderRadius: '6px',
-                background: isSelected ? 'rgba(37, 99, 235, 0.10)' : 'rgba(255, 255, 255, 0.94)',
-                border: `1.5px solid ${isSelected ? '#2563eb' : 'var(--border-light, #e2e8f0)'}`,
-                boxShadow: isSelected ? '0 0 0 2px rgba(37, 99, 235, 0.2)' : '0 2px 6px rgba(0,0,0,0.06)',
-                transition: 'all 0.15s ease',
+                border: '1px solid #cbd5e1',
+                background: '#f8fafc',
+                color: '#000000',
+                cursor: 'pointer',
               }}
-              title={`Click to inspect ${item.name}`}
             >
-              <span
-                style={{
-                  width: '8px',
-                  height: '8px',
-                  borderRadius: '50%',
-                  background: item.color,
-                  boxShadow: `0 0 4px ${item.color}88`,
-                }}
-              />
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: isSelected ? 700 : 600,
-                  color: isSelected ? '#1e3a8a' : '#1e293b',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {item.shortName}
-              </span>
-            </div>
-          );
-        })}
+              Axis: {crossSectionAxis === 'bitline' ? 'Bitline' : 'Wordline'}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setShowLabels((v) => !v)}
+            style={{
+              padding: '4px 9px',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              borderRadius: '6px',
+              border: '1px solid #cbd5e1',
+              background: showLabels ? '#f1f5f9' : '#ffffff',
+              color: '#000000',
+              cursor: 'pointer',
+            }}
+          >
+            {showLabels ? '🏷 Labels: ON' : '🏷 Labels: OFF'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAutoDirectorCamera(true)}
+            style={{
+              padding: '4px 9px',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              borderRadius: '6px',
+              border: autoDirectorCamera ? '1px solid #0284c7' : '1px solid #cbd5e1',
+              background: autoDirectorCamera ? '#eff6ff' : '#ffffff',
+              color: '#000000',
+              cursor: 'pointer',
+            }}
+          >
+            🎥 {autoDirectorCamera ? 'Director Cam' : 'Reset Cam'}
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleMaximize}
+            style={{
+              padding: '4px 10px',
+              fontSize: '0.72rem',
+              fontWeight: 800,
+              borderRadius: '6px',
+              border: '1px solid #000000',
+              background: '#ffffff',
+              color: '#000000',
+              cursor: 'pointer',
+            }}
+          >
+            {isMaximized ? '🗗 EXIT' : '⛶ MAXIMIZE'}
+          </button>
+        </div>
       </div>
 
-      {/* RIGHT COLUMN: 3D Labels (Control Gate, IPD, Floating Gate, Drain) */}
-      <div
-        style={{
-          position: 'absolute',
-          top: 0,
-          right: '14px',
-          height: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          pointerEvents: 'none',
-          zIndex: 10,
-        }}
-      >
-        {rightItems.map((item) => {
-          const isSelected = activeSelected === item.id;
-          const slotY = getSlotY(item.slotIndex, rightItems.length);
+      {/* Main 3D Viewport Area */}
+      <div style={{ position: 'relative', flex: isMaximized ? 1 : 'none', height: isMaximized ? 'auto' : '475px', minHeight: 0, background: '#ffffff' }}>
+        <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
 
-          return (
-            <div
-              key={item.id}
-              onClick={() => {
-                if (selectCallbackRef.current) selectCallbackRef.current(item.id);
-                setShowInspectionCard(true);
-              }}
-              style={{
-                position: 'absolute',
-                top: `${slotY - 14}px`,
-                right: 0,
-                pointerEvents: 'auto',
-                cursor: 'pointer',
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '6px',
-                padding: '4px 10px',
-                borderRadius: '6px',
-                background: isSelected ? 'rgba(37, 99, 235, 0.10)' : 'rgba(255, 255, 255, 0.94)',
-                border: `1.5px solid ${isSelected ? '#2563eb' : 'var(--border-light, #e2e8f0)'}`,
-                boxShadow: isSelected ? '0 0 0 2px rgba(37, 99, 235, 0.2)' : '0 2px 6px rgba(0,0,0,0.06)',
-                transition: 'all 0.15s ease',
-              }}
-              title={`Click to inspect ${item.name}`}
-            >
-              <span
-                style={{
-                  fontSize: '11px',
-                  fontWeight: isSelected ? 700 : 600,
-                  color: isSelected ? '#1e3a8a' : '#1e293b',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {item.shortName}
-              </span>
-              <span
-                style={{
-                  width: '8px',
-                  height: '8px',
-                  borderRadius: '50%',
-                  background: item.color,
-                  boxShadow: `0 0 4px ${item.color}88`,
-                }}
-              />
-            </div>
-          );
-        })}
-      </div>
-
-      {/* Top Left: Viewing Experiences Switcher & Camera Controls */}
-      <div
-        style={{
-          position: 'absolute',
-          top: '12px',
-          left: '14px',
-          display: 'flex',
-          alignItems: 'center',
-          gap: '6px',
-          zIndex: 20,
-        }}
-      >
-        <button
-          onClick={() => {
-            if (containerRef.current?._resetCamera) containerRef.current._resetCamera();
-          }}
-          className="qml-btn qml-btn-secondary"
-          style={{ fontSize: '10px', padding: '4px 8px' }}
-          title="Reset Camera Angle & Distance"
-        >
-          RESET CAM
-        </button>
-
-        {onViewModeChange && (
-          <div style={{ display: 'inline-flex', background: 'rgba(255, 255, 255, 0.94)', borderRadius: '6px', border: '1px solid #cbd5e1', padding: '2px', gap: '2px' }}>
-            <button
-              onClick={() => {
-                onViewModeChange('assembled');
-                setInternalViewType('manufacturing');
-              }}
-              style={{
-                fontSize: '10px',
-                padding: '3px 8px',
-                borderRadius: '4px',
-                border: 'none',
-                background: viewMode === 'assembled' ? '#2563eb' : 'transparent',
-                color: viewMode === 'assembled' ? '#ffffff' : '#475569',
-                fontWeight: viewMode === 'assembled' ? 700 : 500,
-                cursor: 'pointer',
-              }}
-            >
-              ASSEMBLED
-            </button>
-            <button
-              onClick={() => {
-                onViewModeChange('exploded');
-                setInternalViewType('manufacturing');
-              }}
-              style={{
-                fontSize: '10px',
-                padding: '3px 8px',
-                borderRadius: '4px',
-                border: 'none',
-                background: viewMode === 'exploded' ? '#2563eb' : 'transparent',
-                color: viewMode === 'exploded' ? '#ffffff' : '#475569',
-                fontWeight: viewMode === 'exploded' ? 700 : 500,
-                cursor: 'pointer',
-              }}
-            >
-              EXPLODED
-            </button>
-            <button
-              onClick={() => {
-                onViewModeChange('cross_section');
-                setInternalViewType('cross_section');
-              }}
-              style={{
-                fontSize: '10px',
-                padding: '3px 8px',
-                borderRadius: '4px',
-                border: 'none',
-                background: viewMode === 'cross_section' ? '#2563eb' : 'transparent',
-                color: viewMode === 'cross_section' ? '#ffffff' : '#475569',
-                fontWeight: viewMode === 'cross_section' ? 700 : 500,
-                cursor: 'pointer',
-              }}
-            >
-              CROSS-SECTION
-            </button>
-          </div>
-        )}
-
-        {/* Cross-section sub-axis selector when in cross-section view */}
-        {viewMode === 'cross_section' && (
-          <div style={{ display: 'inline-flex', background: 'rgba(255, 255, 255, 0.94)', borderRadius: '6px', border: '1px solid #cbd5e1', padding: '2px', gap: '2px' }}>
-            <button
-              onClick={() => setCrossSectionAxis('bitline')}
-              style={{
-                fontSize: '9px',
-                padding: '3px 6px',
-                borderRadius: '3px',
-                border: 'none',
-                background: crossSectionAxis === 'bitline' ? '#0284c7' : 'transparent',
-                color: crossSectionAxis === 'bitline' ? '#ffffff' : '#64748b',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-              title="Cut parallel to Bitline (reveals channel & junctions)"
-            >
-              BITLINE (BL)
-            </button>
-            <button
-              onClick={() => setCrossSectionAxis('wordline')}
-              style={{
-                fontSize: '9px',
-                padding: '3px 6px',
-                borderRadius: '3px',
-                border: 'none',
-                background: crossSectionAxis === 'wordline' ? '#0284c7' : 'transparent',
-                color: crossSectionAxis === 'wordline' ? '#ffffff' : '#64748b',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-              title="Cut parallel to Wordline (reveals STI trenches & FG shoulders)"
-            >
-              WORDLINE (WL)
-            </button>
-            <button
-              onClick={() => setCrossSectionAxis('quarter')}
-              style={{
-                fontSize: '9px',
-                padding: '3px 6px',
-                borderRadius: '3px',
-                border: 'none',
-                background: crossSectionAxis === 'quarter' ? '#0284c7' : 'transparent',
-                color: crossSectionAxis === 'quarter' ? '#ffffff' : '#64748b',
-                fontWeight: 600,
-                cursor: 'pointer',
-              }}
-              title="Combined corner cutaway (isometric dual cross-section)"
-            >
-              CORNER CUT
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Educational Dimension Disclaimer Tag (Bottom Left) */}
-      <div
-        style={{
-          position: 'absolute',
-          bottom: '12px',
-          left: '14px',
-          background: 'rgba(255, 255, 255, 0.92)',
-          backdropFilter: 'blur(4px)',
-          border: '1px solid #e2e8f0',
-          borderRadius: '6px',
-          padding: '4px 10px',
-          fontSize: '9px',
-          color: '#475569',
-          zIndex: 10,
-          fontFamily: 'var(--font-mono, monospace)',
-          pointerEvents: 'none',
-          lineHeight: 1.4,
-        }}
-      >
-        <div><strong>DIMENSION NORMALIZATION:</strong> 1 Unit ≈ 50 nm · ONO IPD = 17 nm (EOT 13.6 nm)</div>
-        <div style={{ color: '#0284c7' }}>📐 9.0 nm oxide magnified ~3.5× for educational dielectric visibility</div>
-      </div>
-
-      {/* Advanced Educational Playback Controller (Bottom Center Panel) */}
-      {showPlaybackController && (
+        {/* Live Quantitative Telemetry Pill Strip (White card, black crisp text) */}
         <div
           style={{
             position: 'absolute',
-            bottom: '42px',
-            left: '50%',
-            transform: 'translateX(-50%)',
-            width: '92%',
-            maxWidth: '680px',
-            background: 'rgba(15, 23, 42, 0.92)',
-            backdropFilter: 'blur(10px)',
-            borderRadius: '12px',
-            border: '1px solid rgba(255, 255, 255, 0.12)',
-            boxShadow: '0 8px 32px rgba(0, 0, 0, 0.25)',
-            padding: '10px 16px',
-            zIndex: 22,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: '8px',
+            top: '10px',
+            left: '12px',
+            background: 'rgba(255,255,255,0.94)',
+            border: '1px solid #cbd5e1',
+            borderRadius: '8px',
+            padding: '7px 11px',
+            fontSize: '0.73rem',
+            color: '#000000',
+            pointerEvents: 'none',
+            boxShadow: '0 2px 8px rgba(15,23,42,0.06)',
           }}
         >
-          {/* Top row: Stage Title and Controls */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
-            <div>
-              <div style={{ fontSize: '12px', fontWeight: 700, color: '#38bdf8' }}>
-                {currentStageInfo.title}
-              </div>
-              <div style={{ fontSize: '10px', color: '#94a3b8', marginTop: '1px' }}>
-                {currentStageInfo.subtitle}
-              </div>
-            </div>
-
-            {/* Playback Buttons */}
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <button
-                onClick={() => setActiveStageIndex((s) => Math.max(0, s - 1))}
-                disabled={activeStageIndex === 0}
-                style={{
-                  background: 'rgba(255,255,255,0.08)',
-                  border: '1px solid rgba(255,255,255,0.15)',
-                  color: activeStageIndex === 0 ? '#64748b' : '#f8fafc',
-                  padding: '3px 8px',
-                  borderRadius: '4px',
-                  fontSize: '10px',
-                  cursor: activeStageIndex === 0 ? 'not-allowed' : 'pointer',
-                }}
-                title="Previous Stage"
-              >
-                ◀ PREV
-              </button>
-
-              <button
-                onClick={() => setIsPlaying((p) => !p)}
-                style={{
-                  background: isPlaying ? '#f59e0b' : '#2563eb',
-                  border: 'none',
-                  color: '#ffffff',
-                  padding: '3px 12px',
-                  borderRadius: '4px',
-                  fontSize: '10px',
-                  fontWeight: 700,
-                  cursor: 'pointer',
-                }}
-              >
-                {isPlaying ? '⏸ PAUSE' : '▶ PLAY SIM'}
-              </button>
-
-              <button
-                onClick={() => setActiveStageIndex((s) => Math.min(STAGE_DESCRIPTIONS.length - 1, s + 1))}
-                disabled={activeStageIndex === STAGE_DESCRIPTIONS.length - 1}
-                style={{
-                  background: 'rgba(255,255,255,0.08)',
-                  border: '1px solid rgba(255,255,255,0.15)',
-                  color: activeStageIndex === STAGE_DESCRIPTIONS.length - 1 ? '#64748b' : '#f8fafc',
-                  padding: '3px 8px',
-                  borderRadius: '4px',
-                  fontSize: '10px',
-                  cursor: activeStageIndex === STAGE_DESCRIPTIONS.length - 1 ? 'not-allowed' : 'pointer',
-                }}
-                title="Next Stage"
-              >
-                NEXT ▶
-              </button>
-
-              <button
-                onClick={() => {
-                  setActiveStageIndex(0);
-                  setIsPlaying(false);
-                }}
-                style={{
-                  background: 'transparent',
-                  border: '1px solid rgba(255,255,255,0.15)',
-                  color: '#94a3b8',
-                  padding: '3px 8px',
-                  borderRadius: '4px',
-                  fontSize: '10px',
-                  cursor: 'pointer',
-                }}
-                title="Replay from Stage 1"
-              >
-                ↺ REPLAY
-              </button>
-
-              {/* Speed Toggle */}
-              <div style={{ display: 'inline-flex', background: 'rgba(0,0,0,0.3)', borderRadius: '4px', padding: '1px' }}>
-                {[0.5, 1, 2].map((spd) => (
-                  <button
-                    key={spd}
-                    onClick={() => setPlaybackSpeed(spd)}
-                    style={{
-                      border: 'none',
-                      background: playbackSpeed === spd ? 'rgba(255,255,255,0.2)' : 'transparent',
-                      color: playbackSpeed === spd ? '#ffffff' : '#64748b',
-                      fontSize: '9px',
-                      padding: '2px 5px',
-                      cursor: 'pointer',
-                    }}
-                  >
-                    {spd}x
-                  </button>
-                ))}
-              </div>
-            </div>
+          <div style={{ fontWeight: 800, marginBottom: '2px' }}>
+            Vg={physicsData.effVg.toFixed(1)}V · tox={oxideThicknessNm.toFixed(1)}nm · F_ox={physicsData.fieldGvm.toFixed(2)} GV/m
           </div>
-
-          {/* Timeline Progress Bar */}
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div style={{ flex: 1, height: '4px', background: 'rgba(255,255,255,0.12)', borderRadius: '2px', display: 'flex', gap: '3px' }}>
-              {STAGE_DESCRIPTIONS.map((stg, idx) => (
-                <div
-                  key={stg.stage}
-                  onClick={() => setActiveStageIndex(idx)}
-                  style={{
-                    flex: 1,
-                    height: '100%',
-                    background: idx <= activeStageIndex ? '#38bdf8' : 'transparent',
-                    borderRadius: '2px',
-                    cursor: 'pointer',
-                    transition: 'all 0.2s ease',
-                  }}
-                  title={`Jump to ${stg.title}`}
-                />
-              ))}
-            </div>
-            <span style={{ fontSize: '9px', fontFamily: 'monospace', color: '#94a3b8' }}>
-              {activeStageIndex + 1}/6
+          <div style={{ display: 'flex', gap: '10px', fontFamily: 'monospace', fontWeight: 700 }}>
+            <span>Vt={physicsData.vtV.toFixed(2)}V</span>
+            <span>T={physicsData.transmission.toExponential(1)}</span>
+            <span style={{ color: physicsData.isPinchedOff ? '#b45309' : '#0f766e' }}>
+              {physicsData.isPinchedOff ? 'Bit "0" (Pinched-Off)' : 'Channel Active ("1")'}
             </span>
           </div>
-
-          {/* Detailed Physical Stage Explanation */}
-          <div style={{ fontSize: '10px', color: '#cbd5e1', lineHeight: 1.4 }}>
-            {currentStageInfo.desc}
-          </div>
         </div>
-      )}
 
-      {/* Bottom Floating Component Legend */}
-      <div
-        style={{
-          position: 'absolute',
-          bottom: '8px',
-          left: '50%',
-          transform: 'translateX(-50%)',
-          display: 'flex',
-          flexWrap: 'wrap',
-          justifyContent: 'center',
-          alignItems: 'center',
-          gap: '6px',
-          background: 'rgba(255, 255, 255, 0.94)',
-          backdropFilter: 'blur(6px)',
-          padding: '3px 12px',
-          borderRadius: '20px',
-          border: '1px solid var(--border-light, #e2e8f0)',
-          boxShadow: '0 4px 12px rgba(0, 0, 0, 0.06)',
-          zIndex: 20,
-          maxWidth: '92%',
-        }}
-      >
-        <span style={{ fontSize: '10px', fontWeight: 800, color: 'var(--text-secondary, #64748b)', marginRight: '2px' }}>
-          LAYERS:
-        </span>
-        {Object.values(COMPONENT_DETAILS).map((c) => {
-          const isSel = activeSelected === c.id;
-          return (
-            <button
-              key={c.id}
-              onClick={() => {
-                if (selectCallbackRef.current) selectCallbackRef.current(c.id);
-                setShowInspectionCard(true);
-              }}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: '4px',
-                background: isSel ? 'rgba(37, 99, 235, 0.1)' : 'transparent',
-                border: isSel ? '1px solid #2563eb' : '1px solid transparent',
-                borderRadius: '12px',
-                padding: '2px 7px',
-                cursor: 'pointer',
-                fontSize: '10px',
-                color: isSel ? '#1e3a8a' : 'var(--text-main, #0f172a)',
-                fontWeight: isSel ? 700 : 500,
-              }}
-            >
-              <span style={{ width: '6px', height: '6px', borderRadius: '50%', background: c.color }} />
-              <span>{c.shortName}</span>
-            </button>
-          );
-        })}
+        {/* Dynamic 2D SVG Annotation Pin Layer */}
+        {showLabels && viewMode !== 'exploded' && (
+          <svg
+            width={containerSize.width}
+            height={containerSize.height}
+            style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
+          >
+            {labelEntries.map((comp) => {
+              const pt = labelCoords[comp.id];
+              if (!pt) return null;
+              const isLeft = comp.side === 'left';
+              const targetX = isLeft ? 14 : containerSize.width - 14;
+              const targetY = 82 + comp.slotIndex * 34;
+              const isActive = activeSelected === comp.id;
+
+              return (
+                <g key={comp.id}>
+                  <line
+                    x1={pt.x}
+                    y1={pt.y}
+                    x2={isLeft ? targetX + 128 : targetX - 128}
+                    y2={targetY}
+                    stroke={isActive ? '#000000' : '#94a3b8'}
+                    strokeWidth={isActive ? 1.8 : 1}
+                    strokeDasharray={isActive ? 'none' : '3,3'}
+                  />
+                  <circle cx={pt.x} cy={pt.y} r={isActive ? 4.2 : 3} fill={comp.color} stroke="#ffffff" strokeWidth="1.2" />
+                  <g
+                    style={{ pointerEvents: 'auto', cursor: 'pointer' }}
+                    onClick={() => {
+                      if (handleSelectCallback) handleSelectCallback(comp.id);
+                      setShowInspectionCard(true);
+                    }}
+                  >
+                    <rect
+                      x={isLeft ? targetX : targetX - 134}
+                      y={targetY - 12}
+                      width="134"
+                      height="24"
+                      rx="5"
+                      fill={isActive ? '#0f172a' : 'rgba(255,255,255,0.95)'}
+                      stroke={isActive ? '#000000' : '#cbd5e1'}
+                      strokeWidth="1"
+                    />
+                    <circle cx={isLeft ? targetX + 10 : targetX - 124} cy={targetY} r="4" fill={comp.color} />
+                    <text
+                      x={isLeft ? targetX + 20 : targetX - 114}
+                      y={targetY + 4}
+                      fontSize="11"
+                      fontWeight="700"
+                      fill={isActive ? '#ffffff' : '#000000'}
+                    >
+                      {comp.shortName}
+                    </text>
+                  </g>
+                </g>
+              );
+            })}
+          </svg>
+        )}
+
+        {/* Selected Component Engineering Inspector Card */}
+        {showInspectionCard && (
+          <div
+            style={{
+              position: 'absolute',
+              bottom: '12px',
+              right: '12px',
+              width: '320px',
+              background: '#ffffff',
+              border: '1.5px solid #000000',
+              borderRadius: '10px',
+              padding: '12px 14px',
+              boxShadow: '0 8px 24px rgba(0,0,0,0.12)',
+              zIndex: 12,
+              color: '#000000',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+              <span style={{ fontWeight: 800, fontSize: '0.88rem' }}>{activeComp.name}</span>
+              <button
+                type="button"
+                onClick={() => setShowInspectionCard(false)}
+                style={{
+                  border: '1px solid #cbd5e1',
+                  background: '#ffffff',
+                  color: '#000000',
+                  borderRadius: '4px',
+                  fontSize: '0.72rem',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  padding: '2px 6px',
+                }}
+              >
+                ✕
+              </button>
+            </div>
+            <div style={{ fontSize: '0.74rem', fontWeight: 700, color: '#0284c7', marginBottom: '4px' }}>
+              {activeComp.material}
+            </div>
+            <div style={{ fontSize: '0.72rem', fontFamily: 'monospace', background: '#f8fafc', padding: '4px 6px', borderRadius: '4px', marginBottom: '6px' }}>
+              {activeComp.spec}
+            </div>
+            <p style={{ margin: 0, fontSize: '0.75rem', lineHeight: 1.45, color: '#000000' }}>
+              {activeComp.role}
+            </p>
+          </div>
+        )}
       </div>
 
-      {/* Floating Detailed Component Inspection Card (Top Right, when selected) */}
-      {showInspectionCard && activeComp && (
-        <div
-          style={{
-            position: 'absolute',
-            top: '46px',
-            right: '14px',
-            width: '270px',
-            background: 'rgba(255, 255, 255, 0.96)',
-            backdropFilter: 'blur(8px)',
-            borderRadius: '10px',
-            border: '1.5px solid var(--border-medium, #cbd5e1)',
-            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.08)',
-            padding: '12px 14px',
-            zIndex: 25,
-            animation: 'fadeIn 0.2s ease',
-          }}
-        >
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '6px' }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <span style={{ width: '9px', height: '9px', borderRadius: '50%', background: activeComp.color }} />
-              <strong style={{ fontSize: '13px', color: '#0f172a' }}>{activeComp.name}</strong>
-            </div>
+      {/* Video-Editing Keyframed Animation Director Footer Bar */}
+      <div
+        style={{
+          padding: '10px 14px',
+          background: '#f8fafc',
+          borderTop: '1px solid #cbd5e1',
+          display: 'flex',
+          flexDirection: 'column',
+          gap: '8px',
+        }}
+      >
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '10px', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
             <button
-              onClick={() => setShowInspectionCard(false)}
-              style={{
-                background: 'transparent',
-                border: 'none',
-                color: '#64748b',
-                cursor: 'pointer',
-                fontSize: '14px',
-                padding: 0,
-                lineHeight: 1,
-              }}
-              title="Close card"
+              type="button"
+              onClick={() => handleStageSelect(activeStageIndex - 1)}
+              style={{ padding: '4px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#000000', fontWeight: 700, fontSize: '0.74rem', cursor: 'pointer' }}
             >
-              ✕
+              ⏮ Prev
+            </button>
+            <button
+              type="button"
+              onClick={() => setIsPlaying((p) => !p)}
+              style={{ padding: '4px 12px', borderRadius: '6px', border: '1px solid #000000', background: isPlaying ? '#0f172a' : '#ffffff', color: isPlaying ? '#ffffff' : '#000000', fontWeight: 800, fontSize: '0.74rem', cursor: 'pointer' }}
+            >
+              {isPlaying ? '⏸ Pause Cinema' : '▶ Play Cinema'}
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStageSelect(activeStageIndex + 1)}
+              style={{ padding: '4px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#000000', fontWeight: 700, fontSize: '0.74rem', cursor: 'pointer' }}
+            >
+              Next ⏭
+            </button>
+            <button
+              type="button"
+              onClick={() => handleStageSelect(0)}
+              style={{ padding: '4px 9px', borderRadius: '6px', border: '1px solid #cbd5e1', background: '#ffffff', color: '#000000', fontWeight: 700, fontSize: '0.74rem', cursor: 'pointer' }}
+            >
+              ↻ Replay
             </button>
           </div>
 
-          <div style={{ fontSize: '10px', color: '#475569', marginBottom: '8px', lineHeight: 1.4 }}>
-            <div><strong>Material:</strong> {activeComp.material}</div>
-            <div><strong>Spec:</strong> {activeComp.spec}</div>
+          {/* Interactive Timeline Scrubber */}
+          <div style={{ flex: '1 1 220px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span style={{ fontSize: '0.70rem', fontWeight: 800, fontFamily: 'monospace', minWidth: '34px', textAlign: 'right' }}>
+              {Math.max(0, Math.round(timelineProgress * 100))}%
+            </span>
+            <input
+              type="range"
+              min="0"
+              max="0.999"
+              step="0.005"
+              value={timelineProgress}
+              onChange={handleScrub}
+              style={{ flex: 1, accentColor: '#0284c7', cursor: 'pointer' }}
+            />
           </div>
 
-          <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '6px', marginBottom: '6px' }}>
-            <div style={{ fontSize: '9px', fontWeight: 700, color: '#2563eb', textTransform: 'uppercase' }}>
-              Physical Function:
-            </div>
-            <div style={{ fontSize: '10px', color: '#1e293b', lineHeight: 1.4, marginTop: '2px' }}>
-              {activeComp.func}
-            </div>
-          </div>
-
-          <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: '6px' }}>
-            <div style={{ fontSize: '9px', fontWeight: 700, color: '#059669', textTransform: 'uppercase' }}>
-              Role in Flash Memory:
-            </div>
-            <div style={{ fontSize: '10px', color: '#475569', lineHeight: 1.4, marginTop: '2px' }}>
-              {activeComp.role}
-            </div>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
+            {[0.5, 1, 2].map((spd) => (
+              <button
+                key={spd}
+                type="button"
+                onClick={() => setPlaybackSpeed(spd)}
+                style={{
+                  padding: '3px 8px',
+                  borderRadius: '5px',
+                  fontSize: '0.70rem',
+                  fontWeight: 700,
+                  border: playbackSpeed === spd ? '1px solid #000000' : '1px solid #cbd5e1',
+                  background: playbackSpeed === spd ? '#000000' : '#ffffff',
+                  color: playbackSpeed === spd ? '#ffffff' : '#000000',
+                  cursor: 'pointer',
+                }}
+              >
+                {spd}×
+              </button>
+            ))}
           </div>
         </div>
-      )}
+
+        {/* 6 Shot Keyframe Pills */}
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, minmax(0, 1fr))', gap: '6px' }}>
+          {[
+            '1 · Equilibrium',
+            '2 · E-Field',
+            '3 · Inversion',
+            '4 · Tunneling',
+            '5 · Pinch-Off',
+            '6 · Retention',
+          ].map((label, i) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => handleStageSelect(i)}
+              style={{
+                padding: '4px 6px',
+                fontSize: '0.70rem',
+                fontWeight: 800,
+                borderRadius: '5px',
+                border: activeStageIndex === i ? '1.5px solid #000000' : '1px solid #cbd5e1',
+                background: activeStageIndex === i ? '#0284c7' : '#ffffff',
+                color: activeStageIndex === i ? '#ffffff' : '#000000',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+              }}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <div style={{ fontSize: '0.75rem', color: '#000000', fontWeight: 600 }}>
+          {currentStageInfo.desc} <span style={{ color: '#475569' }}>({currentStageInfo.subtitle})</span>
+        </div>
+      </div>
     </div>
   );
 }

@@ -1,96 +1,118 @@
-/* QUANTUM MEMORY LAB — DESIGN SYSTEM: QUANTUM OBSERVATORY */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+/* QUANTUM MEMORY LAB — NASA-GRADE SCIENTIFIC WHITE OBSERVATORY DESIGN SYSTEM */
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
 
 :root {
-  /* Museum & Semiconductor Lab Palette */
-  --bg-main: #F5F6F4;
+  /* Pure White Scientific Backdrop & Crisp Surfaces */
+  --bg-main: #FFFFFF;
   --bg-surface: #FFFFFF;
-  --bg-elevated: #F9FAF8;
-  --bg-subtle: #ECEEEB;
+  --bg-elevated: #F8FAFC;
+  --bg-subtle: #F1F5F9;
 
-  /* Typography Colors */
-  --text-main: #20262D;
-  --text-secondary: #68727C;
-  --text-muted: #8E98A4;
-  --text-dim: #A8B2BD;
+  /* Crisp Black Typography Colors */
+  --text-main: #000000;
+  --text-normal: #111827;
+  --text-secondary: #1F2937;
+  --text-muted: #374151;
+  --text-dim: #4B5563;
 
-  /* Scientific Domain Colors (Standardized Identity) */
+  /* Scientific Domain Colors (Standardized Semiconductor Identity) */
   --silicon-color: #475569;
   --source-drain-color: #1e3a8a;
   --channel-color: #0d9488;
   --oxide-color: #0284c7;
-  --oxide-cyan: #38bdf8;
-  --oxide-pale: rgba(14, 165, 233, 0.22);
-  --floating-gate-gold: #d97706;
-  --ipd-lavender: #c4b5fd;
-  --control-gate-silver: #cbd5e1;
-  --electron-amber: #f59e0b;
-  --wave-violet: #8b5cf6;
-  --field-blue: #2563eb;
-  --success-green: #16a34a;
+  --oxide-cyan: #0284c7;
+  --oxide-pale: rgba(2, 132, 199, 0.14);
+  --floating-gate-gold: #b45309;
+  --ipd-lavender: #7c3aed;
+  --control-gate-silver: #475569;
+  --electron-amber: #d97706;
+  --stored-charge-amber: #d97706;
+  --wave-violet: #6d28d9;
+  --field-blue: #1d4ed8;
+  --success-green: #15803d;
 
-  /* Semantic Palettes */
+  /* High-Contrast Semantic Accents for Light Backgrounds */
+  --cyan-300: #0369a1;
   --cyan-400: #0284c7;
   --cyan-500: #0369a1;
-  --violet-400: #7c3aed;
-  --violet-500: #6d28d9;
-  --emerald-400: #16a34a;
-  --amber-400: #d97706;
-  --amber-500: #b45309;
+  --violet-300: #6d28d9;
+  --violet-400: #6d28d9;
+  --violet-500: #5b21b6;
+  --emerald-400: #15803d;
+  --amber-400: #b45309;
+  --amber-500: #92400e;
 
-  /* Borders & Shadows */
-  --border-light: #E2E5E8;
-  --border-medium: #D0D5DD;
-  --border-subtle: #E8ECEF;
-  --border-focus: #20262D;
+  /* Clean Engineering Borders & Subtle Elevation */
+  --border-light: #E2E8F0;
+  --border-medium: #CBD5E1;
+  --border-subtle: #E2E8F0;
+  --border-bright: #94A3B8;
+  --border-focus: #000000;
 
-  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.05);
-  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.06);
-  --shadow-lg: 0 10px 24px rgba(0, 0, 0, 0.08);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.06);
+  --shadow-md: 0 4px 14px rgba(0, 0, 0, 0.07);
+  --shadow-lg: 0 12px 28px rgba(0, 0, 0, 0.09);
+  --shadow-cyan: 0 6px 20px rgba(2, 132, 199, 0.12);
 
   /* Fonts */
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   --font-mono: 'JetBrains Mono', 'SF Mono', monospace;
 }
 
-*, *::before, *::after {
+*,
+*::before,
+*::after {
   box-sizing: border-box;
 }
 
+html,
 body {
   margin: 0;
   padding: 0;
   font-family: var(--font-sans);
-  background-color: var(--bg-main);
-  color: var(--text-main);
+  background-color: #FFFFFF;
+  color: #000000;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
   overflow-x: hidden;
 }
 
-/* Scrollbars */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
-}
-::-webkit-scrollbar-track {
-  background: var(--bg-main);
-}
-::-webkit-scrollbar-thumb {
-  background: var(--border-medium);
-  border-radius: 3px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: var(--text-muted);
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  color: #000000;
 }
 
-/* Scientific Museum Panels */
+/* Scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: #F8FAFC;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #CBD5E1;
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #94A3B8;
+}
+
+/* Clean White Scientific Cards */
 .glass-panel {
-  background: var(--bg-surface);
+  background: #FFFFFF;
   border: 1px solid var(--border-light);
-  border-radius: 10px;
+  border-radius: 12px;
   box-shadow: var(--shadow-sm);
+  color: #000000;
   position: relative;
   transition: border-color 0.2s ease, box-shadow 0.2s ease;
 }
@@ -100,7 +122,7 @@ body {
   box-shadow: var(--shadow-md);
 }
 
-/* Buttons */
+/* Crisp Technical Buttons */
 .qml-btn {
   display: inline-flex;
   align-items: center;
@@ -111,9 +133,9 @@ body {
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.2px;
-  border-radius: 6px;
+  border-radius: 7px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: all 0.16s ease;
   border: 1px solid transparent;
   outline: none;
   user-select: none;
@@ -121,37 +143,106 @@ body {
 }
 
 .qml-btn-primary {
-  background: var(--text-main);
+  background: #000000;
   color: #FFFFFF;
-  border-color: var(--text-main);
+  border-color: #000000;
 }
+
 .qml-btn-primary:hover:not(:disabled) {
-  background: #333d48;
-  border-color: #333d48;
+  background: #1E293B;
+  border-color: #1E293B;
+  transform: translateY(-1px);
 }
+
 .qml-btn-primary:disabled {
   opacity: 0.35;
   cursor: not-allowed;
 }
 
 .qml-btn-secondary {
-  background: var(--bg-surface);
-  color: var(--text-main);
+  background: #FFFFFF;
+  color: #000000;
   border-color: var(--border-medium);
 }
+
 .qml-btn-secondary:hover:not(:disabled) {
-  background: var(--bg-elevated);
-  border-color: var(--text-secondary);
+  background: #F8FAFC;
+  border-color: #000000;
 }
+
 .qml-btn-secondary:disabled {
   opacity: 0.35;
   cursor: not-allowed;
 }
 
+.qml-btn-ghost {
+  background: transparent;
+  color: #000000;
+  border-color: transparent;
+}
+
+.qml-btn-ghost:hover:not(:disabled) {
+  background: #F1F5F9;
+}
+
 .qml-btn-warning {
-  background: var(--stored-charge-amber);
+  background: #D97706;
   color: #FFFFFF;
-  border-color: var(--stored-charge-amber);
+  border-color: #D97706;
+}
+
+.qml-btn-danger {
+  background: #DC2626;
+  color: #FFFFFF;
+  border-color: #DC2626;
+}
+
+/* Telemetry Rack & Badges */
+.telemetry-rack {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 10px;
+}
+
+.telemetry-channel {
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 8px;
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.telemetry-channel-label {
+  font-family: var(--font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  color: #475569;
+  letter-spacing: 0.4px;
+}
+
+.telemetry-channel-val {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  font-weight: 800;
+  color: #000000;
+}
+
+.text-cyan {
+  color: #0369A1 !important;
+}
+
+.text-violet {
+  color: #6D28D9 !important;
+}
+
+.text-emerald {
+  color: #15803D !important;
+}
+
+.text-amber {
+  color: #B45309 !important;
 }
 
 /* Badges */
@@ -159,38 +250,38 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 3px 8px;
+  padding: 3px 9px;
   font-family: var(--font-mono);
-  font-size: 11px;
-  font-weight: 600;
-  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 700;
+  border-radius: 5px;
   border: 1px solid var(--border-light);
-  background: var(--bg-elevated);
-  color: var(--text-secondary);
+  background: #F8FAFC;
+  color: #000000;
 }
 
 .qml-badge-cyan {
-  background: rgba(2, 132, 199, 0.08);
-  color: #0369a1;
-  border-color: rgba(2, 132, 199, 0.2);
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border-color: #BFDBFE;
 }
 
 .qml-badge-violet {
-  background: rgba(124, 58, 237, 0.08);
-  color: #6d28d9;
-  border-color: rgba(124, 58, 237, 0.2);
+  background: #F5F3FF;
+  color: #6D28D9;
+  border-color: #DDD6FE;
 }
 
 .qml-badge-emerald {
-  background: rgba(22, 163, 74, 0.08);
-  color: #15803d;
-  border-color: rgba(22, 163, 74, 0.2);
+  background: #ECFDF5;
+  color: #15803D;
+  border-color: #A7F3D0;
 }
 
 .qml-badge-amber {
-  background: rgba(217, 119, 6, 0.08);
-  color: #b45309;
-  border-color: rgba(217, 119, 6, 0.2);
+  background: #FFFBEB;
+  color: #B45309;
+  border-color: #FDE68A;
 }
 
 /* Status Indicators */
@@ -198,31 +289,120 @@ body {
   width: 7px;
   height: 7px;
   border-radius: 50%;
-  background: var(--text-muted);
+  background: #64748B;
 }
+
 .status-dot.emerald {
-  background: var(--success-green);
+  background: #16A34A;
 }
 
-/* Clean Toast Notification */
-.qml-toast {
-  position: fixed;
-  bottom: 24px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: var(--text-main);
-  color: #FFFFFF;
-  border-radius: 6px;
-  padding: 10px 18px;
-  font-family: var(--font-sans);
-  font-size: 13px;
-  font-weight: 500;
-  box-shadow: var(--shadow-lg);
-  z-index: 1000;
-  animation: toast-in 0.2s ease-out;
+.status-dot.cyan {
+  background: #0284C7;
 }
 
-@keyframes toast-in {
-  from { opacity: 0; transform: translate(-50%, 8px); }
-  to { opacity: 1; transform: translate(-50%, 0); }
+.status-dot.pulse {
+  animation: qml-pulse 1.8s infinite ease-in-out;
+}
+
+@keyframes qml-pulse {
+
+  0%,
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 0.45;
+    transform: scale(1.25);
+  }
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scanlineSweep {
+  0% {
+    top: 0%;
+    opacity: 0.9;
+  }
+
+  50% {
+    top: 92%;
+    opacity: 1;
+  }
+
+  100% {
+    top: 0%;
+    opacity: 0.9;
+  }
+}
+
+@keyframes packetPulse {
+  0% {
+    transform: translateX(0);
+    opacity: 0;
+  }
+
+  20% {
+    opacity: 1;
+  }
+
+  80% {
+    opacity: 1;
+  }
+
+  100% {
+    transform: translateX(100%);
+    opacity: 0;
+  }
+}
+
+/* Clean Slider Styling */
+.qml-slider-row {
+  margin-bottom: 12px;
+}
+
+.qml-slider-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+
+.qml-slider-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: #000000;
+}
+
+.qml-slider-val {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: #1D4ED8;
+}
+
+.qml-slider-controls input[type="range"] {
+  width: 100%;
+  accent-color: #000000;
+  cursor: pointer;
+}
+
+.qml-slider-bounds {
+  display: flex;
+  justify-content: space-between;
+  font-size: 10px;
+  color: #475569;
+  font-family: var(--font-mono);
+  margin-top: 2px;
 }

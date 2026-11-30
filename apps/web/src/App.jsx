@@ -34,8 +34,14 @@ const zeroCells = () =>
   }));
 
 export default function App() {
-  // Navigation: 4 Clean Museum Sections (Defaults to 'explore')
-  const [activeNavTab, setActiveNavTab] = useState('explore');
+  // Navigation: 4 Clean Museum Sections (Defaults to 'explore', or reads ?tab=...)
+  const [activeNavTab, setActiveNavTab] = useState(() => {
+    try {
+      const t = new URLSearchParams(window.location.search).get('tab');
+      if (t && ['explore', 'journey', 'experiment', 'operations', 'learn'].includes(t)) return t;
+    } catch { /* ignore */ }
+    return 'explore';
+  });
   const [operationsSubTab, setOperationsSubTab] = useState('nand'); // 'nand' | 'smartphone'
   const [learnSubTab, setLearnSubTab] = useState('references'); // 'references' | 'architecture' | 'comparison'
 
