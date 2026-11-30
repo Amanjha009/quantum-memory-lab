@@ -9,7 +9,6 @@ import {
   createCopperTraceTexture,
   createRoundedBoxGeometry,
   createStudioOrbitControls,
-  createHelixCoilGeometry,
 } from '../core/threeStudio.js';
 
 // 12 Cinematic Video-Editing Camera Shots tracing File -> Bit -> Charge Pump -> Quantum Electron
@@ -55,26 +54,57 @@ export default function FileJourney3DScene({
   const [isMaximized, setIsMaximized] = useState(false);
   const [autoFollowCam, setAutoFollowCam] = useState(true);
 
+  const nativeFsRef = useRef(false);
+
   const toggleMaximize = async () => {
     const el = wrapperRef.current;
-    if (!el) return;
-    try {
-      if (!document.fullscreenElement) {
-        if (el.requestFullscreen) await el.requestFullscreen();
-        else setIsMaximized(true);
-      } else {
-        await document.exitFullscreen();
+    if (!isMaximized) {
+      setIsMaximized(true);
+      if (el?.requestFullscreen) {
+        try {
+          await el.requestFullscreen();
+          nativeFsRef.current = document.fullscreenElement === el;
+        } catch {
+          nativeFsRef.current = false;
+        }
       }
-    } catch {
-      setIsMaximized((v) => !v);
+    } else {
+      setIsMaximized(false);
+      if (document.fullscreenElement) {
+        try {
+          await document.exitFullscreen();
+        } catch {
+          // Fixed CSS fallback exits cleanly
+        }
+      }
+      nativeFsRef.current = false;
     }
   };
 
   useEffect(() => {
-    const onFsChange = () => setIsMaximized(Boolean(document.fullscreenElement));
+    const prevOverflow = document.body.style.overflow;
+    if (isMaximized) {
+      document.body.style.overflow = 'hidden';
+    }
+    const raf = requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    const onFsChange = () => {
+      if (!document.fullscreenElement && nativeFsRef.current) {
+        nativeFsRef.current = false;
+        setIsMaximized(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && isMaximized) setIsMaximized(false);
+    };
     document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isMaximized]);
 
   const stateRef = useRef({
     stage,
@@ -359,8 +389,8 @@ export default function FileJourney3DScene({
     nandDieSub.receiveShadow = true;
     arrayStation.add(nandDieSub);
 
-    // 3 Helical Copper Dickson Charge Pump Inductors stepping 3.3V -> 18.0V!
-    const pumpCoils = [];
+    // 3 On-Die CMOS MIM Charge-Pump Capacitor Stages stepping 3.3V -> 18.0V (solid planar architecture)
+    const pumpStages = [];
     const pumpMat = new THREE.MeshStandardMaterial({
       color: 0xf59e0b,
       emissive: new THREE.Color(0xf59e0b),
@@ -369,16 +399,14 @@ export default function FileJourney3DScene({
       metalness: 0.92,
     });
     for (let k = 0; k < 3; k++) {
-      const base = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.12, 24), darkMetalMat);
-      base.position.set(-2.05, 0.30, -1.25 + k * 0.92);
-      const coil = new THREE.Mesh(
-        createHelixCoilGeometry({ radius: 0.24, height: 0.72, turns: 6, tubeRadius: 0.036 }),
-        pumpMat
-      );
-      coil.position.set(-2.05, 0.72, -1.25 + k * 0.92);
-      coil.castShadow = true;
-      arrayStation.add(base, coil);
-      pumpCoils.push(coil);
+      const capHeight = 0.24 + k * 0.12;
+      const base = new THREE.Mesh(createRoundedBoxGeometry(0.68, 0.08, 0.72, 0.02, 2), darkMetalMat);
+      base.position.set(-2.05, 0.28, -1.25 + k * 0.92);
+      const capBlock = new THREE.Mesh(createRoundedBoxGeometry(0.54, capHeight, 0.56, 0.03, 3), pumpMat);
+      capBlock.position.set(-2.05, 0.32 + capHeight / 2, -1.25 + k * 0.92);
+      capBlock.castShadow = true;
+      arrayStation.add(base, capBlock);
+      pumpStages.push(capBlock);
     }
 
     // 8 Multi-Layer 3D NAND Cell Towers Sharing Continuous Copper Word Line
@@ -485,13 +513,10 @@ export default function FileJourney3DScene({
     nanoCg.position.y = 1.40;
     nanoStation.add(nanoCg);
 
-    // Helical High-Voltage Gate Probe on Control Gate
-    const nanoProbe = new THREE.Mesh(
-      createHelixCoilGeometry({ radius: 0.085, height: 0.42, turns: 5, tubeRadius: 0.018 }),
-      goldMat
-    );
-    nanoProbe.position.set(1.25, 1.75, 0);
-    nanoStation.add(nanoProbe);
+    // Flush Copper Control Gate Pad on Word Line
+    const nanoCgPad = new THREE.Mesh(createRoundedBoxGeometry(0.32, 0.04, 0.42, 0.012, 2), copperMat);
+    nanoCgPad.position.set(1.25, 1.54, 0);
+    nanoStation.add(nanoCgPad);
 
     // Bit Data Stream Packets flowing across Stations 1 -> 2 -> 3
     const busPackets = [];
@@ -563,12 +588,15 @@ export default function FileJourney3DScene({
 
     const onResize = () => {
       if (!container) return;
-      const w = container.clientWidth || 900;
-      const h = container.clientHeight || 520;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w <= 0 || h <= 0) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
     };
+    const resizeObserver = new ResizeObserver(onResize);
+    resizeObserver.observe(container);
     window.addEventListener('resize', onResize);
 
     let frameId;
@@ -606,11 +634,11 @@ export default function FileJourney3DScene({
         m.material.emissiveIntensity = idx === ac ? 0.45 + Math.sin(elapsed * 4) * 0.15 : 0.12;
       });
 
-      // Glow Helical Charge Pump Coils during Stages 7-10
+      // Glow Charge Pump Stages during Stages 7-10
       const pumpActive = st.stage >= 7 && st.stage <= 10;
       pumpMat.emissiveIntensity = pumpActive ? 0.55 + Math.sin(elapsed * 7) * 0.25 : 0.12;
-      pumpCoils.forEach((coil, k) => {
-        coil.rotation.y = pumpActive ? elapsed * (1.2 + k * 0.4) : 0;
+      pumpStages.forEach((stageMesh, k) => {
+        stageMesh.scale.y = pumpActive ? 1.0 + Math.sin(elapsed * 6 + k) * 0.08 : 1.0;
       });
 
       // Animate Data Packets streaking from Phone -> UFS Controller -> NAND Array
@@ -682,6 +710,7 @@ export default function FileJourney3DScene({
       cancelAnimationFrame(frameId);
       orbit.removeEventListener('start', onOrbitStart);
       orbit.dispose();
+      resizeObserver.disconnect();
       window.removeEventListener('resize', onResize);
       cleanupEnv();
       renderer.dispose();
@@ -696,8 +725,8 @@ export default function FileJourney3DScene({
       style={{
         position: isMaximized ? 'fixed' : 'relative',
         inset: isMaximized ? 0 : 'auto',
-        zIndex: isMaximized ? 9999 : 1,
-        width: '100%',
+        zIndex: isMaximized ? 99999 : 1,
+        width: isMaximized ? '100vw' : '100%',
         height: isMaximized ? '100vh' : '100%',
         background: '#ffffff',
         display: 'flex',

@@ -9,6 +9,7 @@ import {
 
 export default function LandingScene({ onInspectPart }) {
   const outerWrapperRef = useRef(null);
+  const nativeFsRef = useRef(false);
   const containerRef = useRef(null);
   const [activeHotspot, setActiveHotspot] = useState(null);
   const [isMaximized, setIsMaximized] = useState(false);
@@ -18,22 +19,43 @@ export default function LandingScene({ onInspectPart }) {
     if (!isMaximized) {
       setIsMaximized(true);
       if (el?.requestFullscreen) {
-        try { await el.requestFullscreen(); } catch {}
+        try {
+          await el.requestFullscreen();
+          nativeFsRef.current = document.fullscreenElement === el;
+        } catch {
+          nativeFsRef.current = false;
+        }
       }
     } else {
       setIsMaximized(false);
       if (document.fullscreenElement) {
         try { await document.exitFullscreen(); } catch {}
       }
+      nativeFsRef.current = false;
     }
   };
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    if (isMaximized) document.body.style.overflow = 'hidden';
+    const raf = requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    const onFsChange = () => {
+      if (!document.fullscreenElement && nativeFsRef.current) {
+        nativeFsRef.current = false;
+        setIsMaximized(false);
+      }
+    };
     const onKeyDown = (e) => {
       if (e.key === 'Escape' && isMaximized) setIsMaximized(false);
     };
+    document.addEventListener('fullscreenchange', onFsChange);
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
   }, [isMaximized]);
 
   useEffect(() => {

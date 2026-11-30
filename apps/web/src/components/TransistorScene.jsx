@@ -10,7 +10,6 @@ import {
   createOnoStrataTexture,
   createRoundedBoxGeometry,
   createStudioOrbitControls,
-  createHelixCoilGeometry,
   createWaferChuckPedestal,
   sampleCameraSequence,
 } from '../core/threeStudio.js';
@@ -380,26 +379,59 @@ export default function TransistorScene({
     };
   }, [gateVoltageV, oxideThicknessNm, storedChargeFc, activeStageIndex, isTunnelling]);
 
+  const nativeFsRef = useRef(false);
+
   const toggleMaximize = async () => {
     const el = outerWrapperRef.current;
-    if (!el) return;
-    try {
-      if (!document.fullscreenElement) {
-        if (el.requestFullscreen) await el.requestFullscreen();
-        else setIsMaximized(true);
-      } else {
-        await document.exitFullscreen();
+    if (!isMaximized) {
+      setIsMaximized(true);
+      if (el?.requestFullscreen) {
+        try {
+          await el.requestFullscreen();
+          nativeFsRef.current = document.fullscreenElement === el;
+        } catch {
+          nativeFsRef.current = false;
+        }
       }
-    } catch {
-      setIsMaximized((prev) => !prev);
+    } else {
+      setIsMaximized(false);
+      if (document.fullscreenElement) {
+        try {
+          await document.exitFullscreen();
+        } catch {
+          // Fixed CSS fallback exits cleanly regardless
+        }
+      }
+      nativeFsRef.current = false;
     }
   };
 
   useEffect(() => {
-    const onFsChange = () => setIsMaximized(Boolean(document.fullscreenElement));
+    const prevOverflow = document.body.style.overflow;
+    if (isMaximized) {
+      document.body.style.overflow = 'hidden';
+    }
+    const raf = requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
+    const onFsChange = () => {
+      if (!document.fullscreenElement && nativeFsRef.current) {
+        nativeFsRef.current = false;
+        setIsMaximized(false);
+      }
+    };
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape' && isMaximized) {
+        setIsMaximized(false);
+      }
+    };
     document.addEventListener('fullscreenchange', onFsChange);
-    return () => document.removeEventListener('fullscreenchange', onFsChange);
-  }, []);
+    window.addEventListener('keydown', onKeyDown);
+    return () => {
+      cancelAnimationFrame(raf);
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('fullscreenchange', onFsChange);
+      window.removeEventListener('keydown', onKeyDown);
+    };
+  }, [isMaximized]);
 
   const simRef = useRef({
     oxideNm: oxideThicknessNm,
@@ -754,18 +786,10 @@ export default function TransistorScene({
       m1Rail.castShadow = true;
       grp.add(m1Rail);
 
-      // Precision Gold Test Probe Needle landing on rail
-      const probePin = new THREE.Group();
-      const needle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.008, 0.55, 14), goldProbeMat);
-      needle.position.set(0, 0.28, 0);
-      const spring = new THREE.Mesh(
-        createHelixCoilGeometry({ radius: 0.075, height: 0.36, turns: 5, tubeRadius: 0.014 }),
-        goldProbeMat
-      );
-      spring.position.set(0, 0.68, 0);
-      probePin.add(needle, spring);
-      probePin.position.set(zSign > 0 ? 1.05 : -1.05, 1.72, zCenter + zSign * 0.08);
-      grp.add(probePin);
+      // Flush Gold Terminal Test Pad on M1 Rail
+      const termPad = new THREE.Mesh(createRoundedBoxGeometry(0.26, 0.04, 0.24, 0.012, 2), goldProbeMat);
+      termPad.position.set(zSign > 0 ? 1.05 : -1.05, 1.73, zCenter + zSign * 0.08);
+      grp.add(termPad);
 
       grp.userData.busLabel = busLabel;
       return grp;
@@ -843,15 +867,10 @@ export default function TransistorScene({
     wsiStrap.castShadow = true;
     cgGroup.add(wsiStrap);
 
-    // Helical High-Voltage Wordline Probe Needle on Top Right
-    const wlProbe = new THREE.Mesh(
-      createHelixCoilGeometry({ radius: 0.09, height: 0.44, turns: 6, tubeRadius: 0.018 }),
-      goldProbeMat
-    );
-    wlProbe.position.set(1.52, 2.08, 0);
-    const wlTip = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.01, 0.26, 16), goldProbeMat);
-    wlTip.position.set(1.52, 1.90, 0);
-    cgGroup.add(wlProbe, wlTip);
+    // Flush Wordline Via Contact Pad on WSiₓ Strap
+    const wlPad = new THREE.Mesh(createRoundedBoxGeometry(0.32, 0.04, 0.42, 0.012, 2), copperBusMat);
+    wlPad.position.set(1.52, 1.84, 0);
+    cgGroup.add(wlPad);
     deviceRoot.add(cgGroup);
     registerComp(cgGroup, 'control_gate');
 
@@ -1055,13 +1074,16 @@ export default function TransistorScene({
 
     const onResize = () => {
       if (!container) return;
-      const w = container.clientWidth || 820;
-      const h = container.clientHeight || 560;
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      if (w <= 0 || h <= 0) return;
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
       setContainerSize({ width: w, height: h });
     };
+    const resizeObserver = new ResizeObserver(onResize);
+    resizeObserver.observe(container);
     window.addEventListener('resize', onResize);
 
     const tempVec = new THREE.Vector3();
@@ -1324,6 +1346,7 @@ export default function TransistorScene({
       orbit.removeEventListener('start', onOrbitStart);
       orbit.dispose();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      resizeObserver.disconnect();
       window.removeEventListener('resize', onResize);
       cleanupEnv();
       renderer.dispose();
@@ -1360,8 +1383,8 @@ export default function TransistorScene({
       style={{
         position: isMaximized ? 'fixed' : 'relative',
         inset: isMaximized ? 0 : 'auto',
-        zIndex: isMaximized ? 9999 : 1,
-        width: '100%',
+        zIndex: isMaximized ? 99999 : 1,
+        width: isMaximized ? '100vw' : '100%',
         height: isMaximized ? '100vh' : 'auto',
         background: '#ffffff',
         border: '1px solid #cbd5e1',

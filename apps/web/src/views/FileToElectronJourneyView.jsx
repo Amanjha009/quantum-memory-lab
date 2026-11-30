@@ -277,7 +277,6 @@ export default function FileToElectronJourneyView({
               position: 'relative',
               height: '500px',
               borderRadius: '14px',
-              overflow: 'hidden',
               background: '#FFFFFF',
               border: '1px solid var(--border-medium)',
               boxShadow: '0 8px 24px rgba(0,0,0,0.06)',

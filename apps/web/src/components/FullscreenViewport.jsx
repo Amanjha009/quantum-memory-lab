@@ -13,6 +13,7 @@ export default function FullscreenViewport({
   buttonRight = '14px',
 }) {
   const wrapperRef = useRef(null);
+  const nativeFsRef = useRef(false);
   const [isMaximized, setIsMaximized] = useState(false);
 
   const toggleMaximize = async () => {
@@ -22,8 +23,9 @@ export default function FullscreenViewport({
       if (el?.requestFullscreen) {
         try {
           await el.requestFullscreen();
+          nativeFsRef.current = document.fullscreenElement === el;
         } catch {
-          // Fixed CSS fullscreen fallback handles environments where native Fullscreen API is blocked
+          nativeFsRef.current = false;
         }
       }
     } else {
@@ -35,13 +37,18 @@ export default function FullscreenViewport({
           // Ignore exit errors
         }
       }
+      nativeFsRef.current = false;
     }
   };
 
   useEffect(() => {
+    const prevOverflow = document.body.style.overflow;
+    if (isMaximized) document.body.style.overflow = 'hidden';
+    const raf = requestAnimationFrame(() => window.dispatchEvent(new Event('resize')));
     const onFsChange = () => {
-      if (!document.fullscreenElement && isMaximized) {
-        // Keep modal fallback only if user didn't exit via native ESC
+      if (!document.fullscreenElement && nativeFsRef.current) {
+        nativeFsRef.current = false;
+        setIsMaximized(false);
       }
     };
     const onKeyDown = (e) => {
@@ -52,6 +59,8 @@ export default function FullscreenViewport({
     document.addEventListener('fullscreenchange', onFsChange);
     window.addEventListener('keydown', onKeyDown);
     return () => {
+      cancelAnimationFrame(raf);
+      document.body.style.overflow = prevOverflow;
       document.removeEventListener('fullscreenchange', onFsChange);
       window.removeEventListener('keydown', onKeyDown);
     };
