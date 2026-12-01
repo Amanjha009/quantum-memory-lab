@@ -19,6 +19,7 @@ export const COMPONENT_DETAILS = {
     id: 'control_gate',
     name: 'Control Gate & Word Line',
     shortName: 'Control Gate',
+    badgeSub: 'Poly-2 · Wordline Gate',
     material: 'Poly-2 / Tungsten Silicide (WSiₓ) Strap',
     spec: '70 nm Word Line thickness · Brushed refractory shunt',
     color: '#475569',
@@ -33,6 +34,7 @@ export const COMPONENT_DETAILS = {
     id: 'ipd',
     name: 'Inter-Poly Dielectric (IPD)',
     shortName: 'Inter-Poly Dielectric',
+    badgeSub: 'ONO 3-Layer Block',
     material: 'Oxide-Nitride-Oxide (ONO) 3-Layer Stack',
     spec: '17.0 nm Physical (5nm SiO₂ / 7nm Si₃N₄ / 5nm SiO₂) · 13.6 nm EOT',
     color: '#7c3aed',
@@ -47,6 +49,7 @@ export const COMPONENT_DETAILS = {
     id: 'floating_gate',
     name: 'Floating Gate',
     shortName: 'Floating Gate',
+    badgeSub: 'Poly-1 · Charge Trap',
     material: 'Phosphorus-doped Polycrystalline Silicon (Poly-1)',
     spec: '45 nm physical gate length · 40 nm height · Isolated Conductor',
     color: '#b45309',
@@ -60,7 +63,8 @@ export const COMPONENT_DETAILS = {
   drain: {
     id: 'drain',
     name: 'Drain Region & Bit Line Via',
-    shortName: 'Drain',
+    shortName: 'Drain (n+)',
+    badgeSub: 'Bitline Sense Well',
     material: 'n+ Arsenic-doped Silicon + NiSi Cap + W/TiN Contact',
     spec: '100 nm Gaussian junction depth · M1 Bit Line contact',
     color: '#1e3a8a',
@@ -74,7 +78,8 @@ export const COMPONENT_DETAILS = {
   source: {
     id: 'source',
     name: 'Source Region & CSL Via',
-    shortName: 'Source',
+    shortName: 'Source (n+)',
+    badgeSub: 'CSL Electron Supply',
     material: 'n+ Arsenic-doped Silicon + NiSi Cap + W/TiN Contact',
     spec: '100 nm Gaussian junction depth · Common Source Line',
     color: '#1e3a8a',
@@ -88,7 +93,8 @@ export const COMPONENT_DETAILS = {
   channel: {
     id: 'channel',
     name: 'Silicon Inversion Channel',
-    shortName: 'Channel',
+    shortName: 'Inversion Channel',
+    badgeSub: 'p-Si Current Path',
     material: 'p-Type Silicon Surface Inversion Layer',
     spec: '10 nm inversion depth · 45 nm effective gate length (Leff)',
     color: '#0d9488',
@@ -103,6 +109,7 @@ export const COMPONENT_DETAILS = {
     id: 'tunnel_oxide',
     name: 'Tunnel Oxide',
     shortName: 'Tunnel Oxide',
+    badgeSub: '9 nm SiO₂ Barrier',
     material: 'Thermally Grown Silicon Dioxide (SiO₂)',
     spec: '9.0 nm physical thickness · 3.1 eV barrier (φB) · IOR 1.46',
     color: '#0284c7',
@@ -117,6 +124,7 @@ export const COMPONENT_DETAILS = {
     id: 'substrate',
     name: 'Silicon Substrate & STI',
     shortName: 'Silicon Substrate',
+    badgeSub: 'p-Type Wafer Body',
     material: 'p-Type Monocrystalline Silicon (100) + STI Oxide',
     spec: 'Boron-doped (10¹⁶ cm⁻³) · Active Mesa & HDP STI Trenches',
     color: '#334155',
@@ -1041,16 +1049,16 @@ export default function TransistorScene({
     };
     const currentLayerOffsets = { ...targetY.assembled };
 
-    // Anchor 3D positions for SVG pin labels
+    // Anchor 3D positions placed on unmistakable visible regions of each physical layer
     const anchorPoints = new Map([
-      ['control_gate', new THREE.Vector3(1.45, 1.72, 0.25)],
-      ['ipd', new THREE.Vector3(1.18, 1.38, -0.35)],
-      ['floating_gate', new THREE.Vector3(1.16, 1.18, 0.35)],
-      ['drain', new THREE.Vector3(1.15, 1.45, 1.05)],
-      ['source', new THREE.Vector3(-1.15, 1.45, -1.05)],
-      ['channel', new THREE.Vector3(-1.15, 0.82, 0.0)],
-      ['tunnel_oxide', new THREE.Vector3(-1.18, 0.93, 0.35)],
-      ['substrate', new THREE.Vector3(-1.65, 0.35, 0.65)],
+      ['control_gate', new THREE.Vector3(0.45, 1.76, 0.15)],
+      ['ipd', new THREE.Vector3(0.88, 1.42, -0.18)],
+      ['floating_gate', new THREE.Vector3(0.62, 1.18, 0.34)],
+      ['tunnel_oxide', new THREE.Vector3(-0.32, 0.93, 0.50)],
+      ['channel', new THREE.Vector3(-0.08, 0.82, 0.50)],
+      ['drain', new THREE.Vector3(-0.35, 0.72, 1.02)],
+      ['source', new THREE.Vector3(0.88, 0.72, -1.00)],
+      ['substrate', new THREE.Vector3(-1.35, 0.32, 1.20)],
     ]);
 
     // Raycasting on click
@@ -1581,33 +1589,53 @@ export default function TransistorScene({
           </div>
         </div>
 
-        {/* Dynamic 2D SVG Annotation Pin Layer */}
-        {showLabels && viewMode !== 'exploded' && (
-          <svg
-            width={containerSize.width}
-            height={containerSize.height}
-            style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
-          >
-            {labelEntries.map((comp) => {
-              const pt = labelCoords[comp.id];
-              if (!pt) return null;
-              const isLeft = comp.side === 'left';
-              const targetX = isLeft ? 14 : containerSize.width - 14;
-              const targetY = 82 + comp.slotIndex * 34;
+        {/* Dynamic Non-Crossing 2D CAD Annotation Pin Layer */}
+        {showLabels && (() => {
+          const cw = containerSize.width || 820;
+          const ch = containerSize.height || 475;
+          const projected = labelEntries
+            .map((comp) => ({ comp, pt: labelCoords[comp.id] }))
+            .filter((item) => item.pt && item.pt.x >= 0 && item.pt.x <= cw && item.pt.y >= 0 && item.pt.y <= ch);
+
+          // Partition dynamically by screen X (left 4 to Left column, right 4 to Right column) then sort each column top-to-bottom by pt.y so leader lines NEVER cross!
+          const sortedByX = [...projected].sort((a, b) => a.pt.x - b.pt.x);
+          const half = Math.ceil(sortedByX.length / 2);
+          const leftGroup = sortedByX.slice(0, half).sort((a, b) => a.pt.y - b.pt.y);
+          const rightGroup = sortedByX.slice(half).sort((a, b) => a.pt.y - b.pt.y);
+
+          const renderColumn = (items, isLeft) => {
+            const boxW = 166;
+            const boxH = 34;
+            const marginX = 12;
+            const topStart = isLeft ? 84 : 42;
+            const stepY = Math.min(44, Math.max(38, (ch - topStart - 24) / Math.max(1, items.length)));
+
+            return items.map(({ comp, pt }, idx) => {
+              const targetY = topStart + idx * stepY;
+              const boxX = isLeft ? marginX : cw - marginX - boxW;
+              const edgeX = isLeft ? boxX + boxW : boxX;
+              const elbowX = isLeft ? edgeX + 18 : edgeX - 18;
               const isActive = activeSelected === comp.id;
+              const lineColor = isActive ? '#000000' : comp.color;
 
               return (
                 <g key={comp.id}>
-                  <line
-                    x1={pt.x}
-                    y1={pt.y}
-                    x2={isLeft ? targetX + 128 : targetX - 128}
-                    y2={targetY}
-                    stroke={isActive ? '#000000' : '#94a3b8'}
-                    strokeWidth={isActive ? 1.8 : 1}
-                    strokeDasharray={isActive ? 'none' : '3,3'}
+                  <polyline
+                    points={`${pt.x.toFixed(1)},${pt.y.toFixed(1)} ${elbowX.toFixed(1)},${targetY.toFixed(1)} ${edgeX.toFixed(1)},${targetY.toFixed(1)}`}
+                    fill="none"
+                    stroke={lineColor}
+                    strokeOpacity={isActive ? 1 : 0.72}
+                    strokeWidth={isActive ? 2.0 : 1.35}
+                    strokeDasharray={isActive ? 'none' : '4,3'}
                   />
-                  <circle cx={pt.x} cy={pt.y} r={isActive ? 4.2 : 3} fill={comp.color} stroke="#ffffff" strokeWidth="1.2" />
+                  <circle
+                    cx={pt.x}
+                    cy={pt.y}
+                    r={isActive ? 5 : 4}
+                    fill={comp.color}
+                    stroke="#ffffff"
+                    strokeWidth="1.6"
+                  />
                   <g
                     style={{ pointerEvents: 'auto', cursor: 'pointer' }}
                     onClick={() => {
@@ -1616,31 +1644,58 @@ export default function TransistorScene({
                     }}
                   >
                     <rect
-                      x={isLeft ? targetX : targetX - 134}
-                      y={targetY - 12}
-                      width="134"
-                      height="24"
-                      rx="5"
-                      fill={isActive ? '#0f172a' : 'rgba(255,255,255,0.95)'}
+                      x={boxX}
+                      y={targetY - boxH / 2}
+                      width={boxW}
+                      height={boxH}
+                      rx="6"
+                      fill={isActive ? '#0f172a' : 'rgba(255,255,255,0.96)'}
                       stroke={isActive ? '#000000' : '#cbd5e1'}
-                      strokeWidth="1"
+                      strokeWidth={isActive ? '1.5' : '1'}
                     />
-                    <circle cx={isLeft ? targetX + 10 : targetX - 124} cy={targetY} r="4" fill={comp.color} />
+                    <rect
+                      x={boxX + 6}
+                      y={targetY - 10}
+                      width="4"
+                      height="20"
+                      rx="2"
+                      fill={comp.color}
+                    />
                     <text
-                      x={isLeft ? targetX + 20 : targetX - 114}
-                      y={targetY + 4}
+                      x={boxX + 16}
+                      y={targetY - 2}
                       fontSize="11"
-                      fontWeight="700"
+                      fontWeight="800"
                       fill={isActive ? '#ffffff' : '#000000'}
                     >
                       {comp.shortName}
                     </text>
+                    <text
+                      x={boxX + 16}
+                      y={targetY + 11}
+                      fontSize="9.5"
+                      fontWeight="600"
+                      fill={isActive ? '#cbd5e1' : '#475569'}
+                    >
+                      {comp.badgeSub}
+                    </text>
                   </g>
                 </g>
               );
-            })}
-          </svg>
-        )}
+            });
+          };
+
+          return (
+            <svg
+              width={cw}
+              height={ch}
+              style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}
+            >
+              {renderColumn(leftGroup, true)}
+              {renderColumn(rightGroup, false)}
+            </svg>
+          );
+        })()}
 
         {/* Selected Component Engineering Inspector Card */}
         {showInspectionCard && (

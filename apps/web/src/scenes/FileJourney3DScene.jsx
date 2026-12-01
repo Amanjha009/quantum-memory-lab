@@ -53,6 +53,8 @@ export default function FileJourney3DScene({
   const containerRef = useRef(null);
   const [isMaximized, setIsMaximized] = useState(false);
   const [autoFollowCam, setAutoFollowCam] = useState(true);
+  const [stationPins, setStationPins] = useState([]);
+  const [showLabels, setShowLabels] = useState(true);
 
   const nativeFsRef = useRef(false);
 
@@ -586,6 +588,18 @@ export default function FileJourney3DScene({
 
     scene.add(nanoStation);
 
+    const hardwareCallouts = [
+      { id: 'phone', title: 'Smartphone & CMOS', sub: '24-bit RGB Capture', color: '#0284c7', pos: new THREE.Vector3(-11.4, 1.85, -0.3) },
+      { id: 'bus', title: 'Copper Data Bus', sub: 'DMA Bit Stream', color: '#d97706', pos: new THREE.Vector3(-7.8, 0.35, 0.0) },
+      { id: 'dram', title: 'LPDDR5X Cache', sub: 'VFS Page Buffer', color: '#475569', pos: new THREE.Vector3(-5.55, 0.72, -1.25) },
+      { id: 'asic', title: 'UFS 4.0 Controller', sub: 'FTL L2P Mapping', color: '#0284c7', pos: new THREE.Vector3(-3.75, 0.80, -0.25) },
+      { id: 'ecc', title: 'SECDED (8,4) ECC', sub: 'Parity Encoder', color: '#7c3aed', pos: new THREE.Vector3(-3.75, 0.90, 0.65) },
+      { id: 'pump', title: 'CMOS Charge Pump', sub: '3.3V ➔ 18.0V Step-Up', color: '#d97706', pos: new THREE.Vector3(1.15, 1.05, -0.35) },
+      { id: 'array', title: '8-Cell Wordline Array', sub: 'Active SLC Page', color: '#0f766e', pos: new THREE.Vector3(3.85, 1.25, 0.2) },
+      { id: 'mosfet', title: 'NAND MOSFET Cell', sub: 'Tunnel Oxide & Poly-1', color: '#b45309', pos: new THREE.Vector3(10.4, 1.75, 0.0) },
+    ];
+    const tmpProj = new THREE.Vector3();
+
     const onResize = () => {
       if (!container) return;
       const w = container.clientWidth;
@@ -600,6 +614,7 @@ export default function FileJourney3DScene({
     window.addEventListener('resize', onResize);
 
     let frameId;
+    let frameTick = 0;
     let lastTime = performance.now();
     let elapsed = 0;
     const tgtPosVec = new THREE.Vector3();
@@ -607,6 +622,7 @@ export default function FileJourney3DScene({
 
     const animate = (now) => {
       frameId = requestAnimationFrame(animate);
+      frameTick++;
       const dt = Math.min(0.05, (now - lastTime) / 1000);
       lastTime = now;
       elapsed += dt;
@@ -702,6 +718,23 @@ export default function FileJourney3DScene({
       });
 
       renderer.render(scene, camera);
+
+      if (frameTick % 2 === 0 && container.clientWidth > 0 && container.clientHeight > 0) {
+        const cw = container.clientWidth;
+        const ch = container.clientHeight;
+        const visible = [];
+        hardwareCallouts.forEach((c) => {
+          tmpProj.copy(c.pos).project(camera);
+          if (tmpProj.z > 0 && tmpProj.z < 1) {
+            const sx = (tmpProj.x * 0.5 + 0.5) * cw;
+            const sy = (-tmpProj.y * 0.5 + 0.5) * ch;
+            if (sx > 65 && sx < cw - 65 && sy > 52 && sy < ch - 28) {
+              visible.push({ ...c, x: sx, y: sy });
+            }
+          }
+        });
+        setStationPins(visible);
+      }
     };
 
     frameId = requestAnimationFrame(animate);
@@ -764,6 +797,22 @@ export default function FileJourney3DScene({
         <div style={{ display: 'flex', gap: '6px', pointerEvents: 'auto' }}>
           <button
             type="button"
+            onClick={() => setShowLabels((v) => !v)}
+            style={{
+              padding: '5px 10px',
+              borderRadius: '6px',
+              border: '1px solid #cbd5e1',
+              background: showLabels ? '#f1f5f9' : '#ffffff',
+              color: '#000000',
+              fontSize: '0.72rem',
+              fontWeight: 700,
+              cursor: 'pointer',
+            }}
+          >
+            {showLabels ? '🏷 Names: ON' : '🏷 Names: OFF'}
+          </button>
+          <button
+            type="button"
             onClick={() => setAutoFollowCam(true)}
             style={{
               padding: '5px 10px',
@@ -798,6 +847,37 @@ export default function FileJourney3DScene({
       </div>
 
       <div ref={containerRef} style={{ width: '100%', height: '100%' }} />
+
+      {/* Crisp Projected Hardware Component Callouts */}
+      {showLabels && stationPins.length > 0 && (
+        <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none', overflow: 'hidden' }}>
+          {stationPins.map((pin) => (
+            <div
+              key={pin.id}
+              style={{
+                position: 'absolute',
+                left: `${pin.x}px`,
+                top: `${Math.max(46, pin.y - 36)}px`,
+                transform: 'translate(-50%, -100%)',
+                background: 'rgba(255,255,255,0.94)',
+                border: `1.5px solid ${pin.color}`,
+                borderRadius: '6px',
+                padding: '3px 8px',
+                boxShadow: '0 2px 8px rgba(0,0,0,0.08)',
+                whiteSpace: 'nowrap',
+                textAlign: 'center',
+              }}
+            >
+              <div style={{ fontSize: '0.70rem', fontWeight: 800, color: '#000000', lineHeight: 1.2 }}>
+                {pin.title}
+              </div>
+              <div style={{ fontSize: '0.62rem', fontWeight: 700, color: pin.color, lineHeight: 1.2 }}>
+                {pin.sub}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
