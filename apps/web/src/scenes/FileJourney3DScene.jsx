@@ -137,7 +137,7 @@ export default function FileJourney3DScene({
     stateRef.current.autoFollowCam = true;
   }, [stage]);
 
-  // Dynamic Smartphone Screen Canvas Texture showing the active selected photo
+  // Dynamic High-DPI Flagship OLED Screen Texture showing actual photograph & native UI
   const screenCanvasTexRef = useRef(null);
   const photoRef = useRef(photo);
   photoRef.current = photo;
@@ -145,36 +145,103 @@ export default function FileJourney3DScene({
   const paintPhoneScreen = (activePhoto) => {
     if (!screenCanvasTexRef.current) return;
     const { canvas, ctx, tex } = screenCanvasTexRef.current;
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    const W = canvas.width;
+    const H = canvas.height;
 
+    // Deep OLED black-navy background
+    const bgGrad = ctx.createLinearGradient(0, 0, 0, H);
+    bgGrad.addColorStop(0, '#050811');
+    bgGrad.addColorStop(1, '#0f172a');
+    ctx.fillStyle = bgGrad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Realistic Top Status Bar (time on left, cellular bars + battery on right)
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 14px Inter, sans-serif';
-    ctx.fillText('9:41', 18, 26);
-    ctx.fillText('5G 100%', 172, 26);
+    ctx.font = 'bold 26px Inter, system-ui, sans-serif';
+    ctx.fillText('9:41', 40, 56);
 
-    ctx.fillStyle = '#1e293b';
-    ctx.fillRect(14, 42, 228, 210);
+    // Signal bars
+    for (let b = 0; b < 4; b++) {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(374 + b * 9, 52 - b * 4, 6, 8 + b * 4);
+    }
+    // Battery body & green fill
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.roundRect(420, 36, 48, 22, 5);
+    ctx.stroke();
+    ctx.fillStyle = '#22c55e';
+    ctx.beginPath();
+    ctx.roundRect(424, 40, 36, 14, 3);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    ctx.fillRect(470, 43, 4, 8);
+
+    // Top Camera App Header below Dynamic Island
+    ctx.fillStyle = 'rgba(255,255,255,0.78)';
+    ctx.font = '600 20px Inter, system-ui, sans-serif';
+    ctx.fillText('PHOTOS  ·  NAND STORAGE', 40, 128);
+
+    const drawPhotoCardOverlay = () => {
+      // Bottom High-Contrast Glass Save Pill
+      ctx.fillStyle = 'rgba(2, 6, 23, 0.94)';
+      ctx.beginPath();
+      ctx.roundRect(32, 740, W - 64, 150, 26);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
+      ctx.lineWidth = 2.5;
+      ctx.stroke();
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 20px JetBrains Mono, monospace';
+      ctx.fillText('● WRITING TO UFS 4.0 FLASH', 56, 788);
+
+      ctx.fillStyle = '#ffffff';
+      ctx.font = 'bold 22px JetBrains Mono, monospace';
+      ctx.fillText(activePhoto?.name || 'observatory_nebula.jpg', 56, 828);
+
+      ctx.fillStyle = '#cbd5e1';
+      ctx.font = '18px JetBrains Mono, monospace';
+      ctx.fillText(`${activePhoto?.dimensions || '3840 × 2160'}  ·  ${activePhoto?.sizeBytes || 256} B`, 56, 864);
+
+      // Home swipe bar at very bottom
+      ctx.fillStyle = 'rgba(255,255,255,0.90)';
+      ctx.beginPath();
+      ctx.roundRect(W / 2 - 86, H - 36, 172, 9, 5);
+      ctx.fill();
+      tex.needsUpdate = true;
+    };
+
+    // Full-bleed rounded photo viewport
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(28, 154, W - 56, 556, 28);
+    ctx.clip();
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(28, 154, W - 56, 556);
+
     if (activePhoto && activePhoto.preview) {
       const img = new Image();
       img.onload = () => {
-        ctx.drawImage(img, 18, 46, 220, 202);
-        ctx.fillStyle = 'rgba(2, 132, 199, 0.92)';
-        ctx.fillRect(18, 264, 220, 34);
-        ctx.fillStyle = '#ffffff';
-        ctx.font = 'bold 12px monospace';
-        ctx.fillText(`SAVING: ${activePhoto.name || 'IMG_01.RAW'}`, 26, 286);
-        tex.needsUpdate = true;
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(28, 154, W - 56, 556, 28);
+        ctx.clip();
+        ctx.drawImage(img, 28, 154, W - 56, 556);
+        ctx.restore();
+        drawPhotoCardOverlay();
       };
       img.src = activePhoto.preview;
     } else {
-      ctx.fillStyle = '#0284c7';
-      ctx.fillRect(18, 46, 220, 202);
-      ctx.fillStyle = '#ffffff';
-      ctx.font = 'bold 16px monospace';
-      ctx.fillText('PHOTO BUFFER', 58, 152);
-      tex.needsUpdate = true;
+      const phGrad = ctx.createLinearGradient(28, 154, W - 28, 710);
+      phGrad.addColorStop(0, '#0284c7');
+      phGrad.addColorStop(1, '#1e3a8a');
+      ctx.fillStyle = phGrad;
+      ctx.fillRect(28, 154, W - 56, 556);
     }
+    ctx.restore();
+    drawPhotoCardOverlay();
   };
 
   useEffect(() => {
@@ -270,31 +337,103 @@ export default function FileJourney3DScene({
     });
 
     // =========================================================================
-    // STATION 1 (x = -11.4): FLAGSHIP SMARTPHONE + CMOS OPTICAL PIPELINE
+    // STATION 1 (x = -11.4): FLAGSHIP TITANIUM SMARTPHONE + OPTICAL CAMERA ARRAY
     // =========================================================================
     const phoneStation = new THREE.Group();
     phoneStation.position.set(-11.4, 0.1, 0);
 
-    // Aluminum cradle dock
-    const dockCradle = new THREE.Mesh(createRoundedBoxGeometry(3.2, 0.22, 4.4, 0.06, 3), darkMetalMat);
-    dockCradle.position.y = 0.11;
+    // Anodized dark cradle dock
+    const dockCradle = new THREE.Mesh(createRoundedBoxGeometry(3.2, 0.20, 4.4, 0.08, 3), darkMetalMat);
+    dockCradle.position.y = 0.10;
     dockCradle.castShadow = true;
     phoneStation.add(dockCradle);
 
-    // Titanium smartphone chassis tilted toward camera
     const phoneBodyGroup = new THREE.Group();
     phoneBodyGroup.position.set(0, 0.72, 0);
     phoneBodyGroup.rotation.x = 0.38;
     phoneBodyGroup.rotation.y = 0.22;
 
-    const chassis = new THREE.Mesh(createRoundedBoxGeometry(2.15, 0.22, 4.1, 0.11, 4), darkMetalMat);
+    const pW = 2.08;
+    const pD = 4.24;
+    const pH = 0.21;
+    const pCorner = 0.30;
+
+    // Brushed Titanium Chassis Unibody (rounded extruded outline)
+    const pShape = new THREE.Shape();
+    const px0 = -pW / 2, pz0 = -pD / 2;
+    pShape.moveTo(px0 + pCorner, pz0);
+    pShape.lineTo(px0 + pW - pCorner, pz0);
+    pShape.quadraticCurveTo(px0 + pW, pz0, px0 + pW, pz0 + pCorner);
+    pShape.lineTo(px0 + pW, pz0 + pD - pCorner);
+    pShape.quadraticCurveTo(px0 + pW, pz0 + pD, px0 + pW - pCorner, pz0 + pD);
+    pShape.lineTo(px0 + pCorner, pz0 + pD);
+    pShape.quadraticCurveTo(px0, pz0 + pD, px0, pz0 + pD - pCorner);
+    pShape.lineTo(px0, pz0 + pCorner);
+    pShape.quadraticCurveTo(px0, pz0, px0 + pCorner, pz0);
+
+    const phoneChassisGeo = new THREE.ExtrudeGeometry(pShape, {
+      depth: pH,
+      bevelEnabled: true,
+      bevelSegments: 4,
+      steps: 1,
+      bevelSize: 0.025,
+      bevelThickness: 0.025,
+    });
+    phoneChassisGeo.rotateX(Math.PI / 2);
+    phoneChassisGeo.center();
+
+    const titaniumMat = new THREE.MeshStandardMaterial({
+      color: 0x334155,
+      roughness: 0.24,
+      metalness: 0.90,
+      bumpMap: metalTex.bumpMap,
+      bumpScale: 0.005,
+    });
+    const chassis = new THREE.Mesh(phoneChassisGeo, titaniumMat);
     chassis.castShadow = true;
+    chassis.receiveShadow = true;
     phoneBodyGroup.add(chassis);
 
-    // Live Screen Canvas
+    // Side Hardware Buttons (Power + Volume Rocker)
+    [
+      [pW / 2 + 0.032, 0, -0.45, 0.42],
+      [-pW / 2 - 0.032, 0, -0.78, 0.28],
+      [-pW / 2 - 0.032, 0, -0.35, 0.28],
+    ].forEach(([bx, by, bz, len]) => {
+      const btn = new THREE.Mesh(createRoundedBoxGeometry(0.03, 0.06, len, 0.01, 2), titaniumMat);
+      btn.position.set(bx, by, bz);
+      phoneBodyGroup.add(btn);
+    });
+
+    // Slim Gloss Black Display Glass Frame (flush on top face)
+    const bezelShape = new THREE.Shape();
+    const bw = pW - 0.09, bd = pD - 0.09, br = 0.25;
+    bezelShape.moveTo(-bw / 2 + br, -bd / 2);
+    bezelShape.lineTo(bw / 2 - br, -bd / 2);
+    bezelShape.quadraticCurveTo(bw / 2, -bd / 2, bw / 2, -bd / 2 + br);
+    bezelShape.lineTo(bw / 2, bd / 2 - br);
+    bezelShape.quadraticCurveTo(bw / 2, bd / 2, bw / 2 - br, bd / 2);
+    bezelShape.lineTo(-bw / 2 + br, bd / 2);
+    bezelShape.quadraticCurveTo(-bw / 2, bd / 2, -bw / 2, bd / 2 - br);
+    bezelShape.lineTo(-bw / 2, -bd / 2 + br);
+    bezelShape.quadraticCurveTo(-bw / 2, -bd / 2, -bw / 2 + br, -bd / 2);
+
+    const blackGlassMat = new THREE.MeshPhysicalMaterial({
+      color: 0x05070a,
+      roughness: 0.08,
+      metalness: 0.12,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.05,
+    });
+    const bezelPlate = new THREE.Mesh(new THREE.ShapeGeometry(bezelShape), blackGlassMat);
+    bezelPlate.rotation.x = -Math.PI / 2;
+    bezelPlate.position.y = pH / 2 + 0.026;
+    phoneBodyGroup.add(bezelPlate);
+
+    // High-DPI Rounded OLED Screen Canvas (512 x 1024)
     const scrCanvas = document.createElement('canvas');
-    scrCanvas.width = 256;
-    scrCanvas.height = 384;
+    scrCanvas.width = 512;
+    scrCanvas.height = 1024;
     const scrCtx = scrCanvas.getContext('2d');
     const scrTex = new THREE.CanvasTexture(scrCanvas);
     scrTex.colorSpace = THREE.SRGBColorSpace;
@@ -302,19 +441,82 @@ export default function FileJourney3DScene({
     screenCanvasTexRef.current = { canvas: scrCanvas, ctx: scrCtx, tex: scrTex };
     paintPhoneScreen(photoRef.current);
 
+    const scrW = pW - 0.16, scrD = pD - 0.16, scrR = 0.22;
+    const scrShape = new THREE.Shape();
+    scrShape.moveTo(-scrW / 2 + scrR, -scrD / 2);
+    scrShape.lineTo(scrW / 2 - scrR, -scrD / 2);
+    scrShape.quadraticCurveTo(scrW / 2, -scrD / 2, scrW / 2, -scrD / 2 + scrR);
+    scrShape.lineTo(scrW / 2, scrD / 2 - scrR);
+    scrShape.quadraticCurveTo(scrW / 2, scrD / 2, scrW / 2 - scrR, scrD / 2);
+    scrShape.lineTo(-scrW / 2 + scrR, scrD / 2);
+    scrShape.quadraticCurveTo(-scrW / 2, scrD / 2, -scrW / 2, scrD / 2 - scrR);
+    scrShape.lineTo(-scrW / 2, -scrD / 2 + scrR);
+    scrShape.quadraticCurveTo(-scrW / 2, -scrD / 2, -scrW / 2 + scrR, -scrD / 2);
+
+    const screenGeo = new THREE.ShapeGeometry(scrShape);
+    const uvAttr = screenGeo.attributes.position;
+    const uvArr = [];
+    for (let i = 0; i < uvAttr.count; i++) {
+      const ux = uvAttr.getX(i);
+      const uy = uvAttr.getY(i);
+      uvArr.push((ux + scrW / 2) / scrW, (uy + scrD / 2) / scrD);
+    }
+    screenGeo.setAttribute('uv', new THREE.Float32BufferAttribute(uvArr, 2));
+
     const screenMesh = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.94, 3.84),
-      new THREE.MeshBasicMaterial({ map: scrTex })
+      screenGeo,
+      new THREE.MeshStandardMaterial({
+        map: scrTex,
+        roughness: 0.24,
+        metalness: 0.04,
+      })
     );
     screenMesh.rotation.x = -Math.PI / 2;
-    screenMesh.position.y = 0.116;
+    screenMesh.position.y = pH / 2 + 0.028;
     phoneBodyGroup.add(screenMesh);
 
-    // Camera optical sensor halo above screen
-    const cmosRing = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.025, 16, 32), goldMat);
-    cmosRing.rotation.x = Math.PI / 2;
-    cmosRing.position.set(0, 0.13, -1.65);
-    phoneBodyGroup.add(cmosRing);
+    // Authentic Dynamic Island Pill + Dark Sapphire Selfie Camera Lens
+    const islandMesh = new THREE.Mesh(createRoundedBoxGeometry(0.52, 0.016, 0.14, 0.06, 3), blackGlassMat);
+    islandMesh.position.set(0, pH / 2 + 0.032, -pD / 2 + 0.24);
+    phoneBodyGroup.add(islandMesh);
+
+    const selfieLens = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.032, 0.032, 0.012, 24),
+      new THREE.MeshPhysicalMaterial({
+        color: 0x0f172a,
+        metalness: 0.85,
+        roughness: 0.05,
+        clearcoat: 1.0,
+        emissive: new THREE.Color(0x0369a1),
+        emissiveIntensity: 0.45,
+      })
+    );
+    selfieLens.position.set(0.14, pH / 2 + 0.036, -pD / 2 + 0.24);
+    phoneBodyGroup.add(selfieLens);
+
+    // Rear Pro Triple-Lens Camera Plateau on Back of Chassis (visible on orbit)
+    const camBump = new THREE.Mesh(
+      createRoundedBoxGeometry(0.84, 0.05, 0.86, 0.14, 4),
+      new THREE.MeshPhysicalMaterial({ color: 0x1e293b, roughness: 0.22, metalness: 0.55, clearcoat: 1.0 })
+    );
+    camBump.position.set(-pW / 2 + 0.56, -pH / 2 - 0.035, -pD / 2 + 0.58);
+    phoneBodyGroup.add(camBump);
+
+    const rearLensRings = [
+      [-pW / 2 + 0.38, -pD / 2 + 0.39],
+      [-pW / 2 + 0.38, -pD / 2 + 0.74],
+      [-pW / 2 + 0.72, -pD / 2 + 0.56],
+    ];
+    rearLensRings.forEach(([lx, lz]) => {
+      const bezel = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.145, 0.045, 28), titaniumMat);
+      bezel.position.set(lx, -pH / 2 - 0.068, lz);
+      const lensCore = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.105, 0.105, 0.05, 28),
+        new THREE.MeshPhysicalMaterial({ color: 0x0f172a, roughness: 0.04, metalness: 0.2, clearcoat: 1.0, emissive: 0x0c4a6e, emissiveIntensity: 0.4 })
+      );
+      lensCore.position.set(lx, -pH / 2 - 0.072, lz);
+      phoneBodyGroup.add(bezel, lensCore);
+    });
 
     phoneStation.add(phoneBodyGroup);
     scene.add(phoneStation);
@@ -589,7 +791,7 @@ export default function FileJourney3DScene({
     scene.add(nanoStation);
 
     const hardwareCallouts = [
-      { id: 'phone', title: 'Smartphone & CMOS', sub: '24-bit RGB Capture', color: '#0284c7', pos: new THREE.Vector3(-11.4, 1.85, -0.3) },
+      { id: 'phone', title: 'Smartphone & CMOS', sub: '24-bit RGB Capture', color: '#0284c7', pos: new THREE.Vector3(-11.4, 2.32, -0.35) },
       { id: 'bus', title: 'Copper Data Bus', sub: 'DMA Bit Stream', color: '#d97706', pos: new THREE.Vector3(-7.8, 0.35, 0.0) },
       { id: 'dram', title: 'LPDDR5X Cache', sub: 'VFS Page Buffer', color: '#475569', pos: new THREE.Vector3(-5.55, 0.72, -1.25) },
       { id: 'asic', title: 'UFS 4.0 Controller', sub: 'FTL L2P Mapping', color: '#0284c7', pos: new THREE.Vector3(-3.75, 0.80, -0.25) },

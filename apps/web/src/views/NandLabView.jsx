@@ -1,7 +1,9 @@
 import React, { useState, useMemo } from 'react';
 import {
   cellThresholdV,
+  enduranceEstimate,
   fnChargeIncrementFc,
+  fnCurrentDensity,
   oxideField,
   readSLCBlock,
   runFnErase,
@@ -111,6 +113,26 @@ export default function NandLabView({
   const pulsesToDisplay = isStepActive && stepPulses.length > 0
     ? stepPulses
     : lastProgram?.pulses || [];
+
+  // Always compute full ISPP model trajectory from live settings so graphs never sit blank
+  // and react immediately as the user adjusts Vstart, dVpgm, Pulse Width, or Vverify.
+  const simulatedPreview = useMemo(() => {
+    return runIsppProgram({
+      initialChargeFc: 0,
+      vpgmStartV: programSettings.vpgmStartV || 14.0,
+      vpgmMaxV: programSettings.vpgmMaxV || 24.0,
+      vpgmStepV: programSettings.vpgmStepV || 0.5,
+      oxideNm: 9.0,
+      barrierEv: 3.1,
+      pulseWidthUs: programSettings.pulseWidthUs || 5.0,
+      areaUm2: programSettings.areaUm2 || 0.02,
+      verifyVtV: programSettings.verifyVtV || 1.5,
+    });
+  }, [programSettings]);
+
+  const activePulses = pulsesToDisplay.length > 0 ? pulsesToDisplay : simulatedPreview.pulses;
+  const isShowingPreview = pulsesToDisplay.length === 0;
+  const wearMetrics = useMemo(() => enduranceEstimate(blockCycles), [blockCycles]);
 
   return (
     <div style={{ maxWidth: '1600px', margin: '0 auto', padding: '16px 24px 60px' }}>
@@ -529,10 +551,30 @@ export default function NandLabView({
                 </div>
               </div>
 
+              <div className="qml-slider-row">
+                <div className="qml-slider-header">
+                  <span className="qml-slider-label">Pulse Duration (tpulse)</span>
+                  <span className="qml-slider-val">{(programSettings.pulseWidthUs || 5.0).toFixed(1)} µs</span>
+                </div>
+                <div className="qml-slider-controls">
+                  <input
+                    type="range"
+                    min="1.0"
+                    max="20.0"
+                    step="0.5"
+                    value={programSettings.pulseWidthUs || 5.0}
+                    onChange={(e) => setProgramSettings((s) => ({ ...s, pulseWidthUs: parseFloat(e.target.value) }))}
+                  />
+                </div>
+              </div>
+
               {/* Action Buttons */}
               <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '16px' }}>
                 <button
-                  onClick={() => onProgramPayload()}
+                  onClick={() => {
+                    handleResetPulseStepper();
+                    onProgramPayload();
+                  }}
                   className="qml-btn qml-btn-primary"
                   style={{ width: '100%', padding: '10px', fontSize: '12px' }}
                 >
@@ -790,66 +832,104 @@ export default function NandLabView({
           </div>
 
           {/* Section: Threshold Voltage Distribution Curve */}
-          <div className="glass-panel" style={{ padding: '20px', borderRadius: '12px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px' }}>
+          <div className="glass-panel" style={{ padding: '20px', borderRadius: '12px', background: '#FFFFFF', color: '#000000' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', flexWrap: 'wrap', gap: '8px' }}>
               <div>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 700 }}>
-                  STATISTICAL PHYSICS DISTRIBUTION
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: '#475569', fontWeight: 700 }}>
+                  STATISTICAL PHYSICS DISTRIBUTION · σVt = {(wearMetrics.thresholdSigmaV * 1000).toFixed(0)} mV ({blockCycles} P/E CYCLES)
                 </span>
-                <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-main)' }}>
+                <div style={{ fontSize: '15px', fontWeight: 800, color: '#000000' }}>
                   Threshold Voltage Distribution & Read Margin (Vref = {readReferenceV.toFixed(2)} V)
                 </div>
               </div>
-              <span className="qml-badge qml-badge-cyan" style={{ fontSize: '10px' }}>
-                Gaussian Distribution Model
-              </span>
+              <div style={{ display: 'flex', gap: '6px', alignItems: 'center' }}>
+                <span className="qml-badge qml-badge-cyan" style={{ fontSize: '10px' }}>
+                  Window: {wearMetrics.thresholdWindowV.toFixed(2)} V
+                </span>
+                <span className="qml-badge qml-badge-violet" style={{ fontSize: '10px' }}>
+                  Vverify: {(programSettings.verifyVtV || 1.5).toFixed(2)} V
+                </span>
+              </div>
             </div>
 
             <ThresholdDistributionChart
               cells={nandCells}
+              readCells={lastRead?.cells}
               readRefV={readReferenceV}
+              verifyVtV={programSettings.verifyVtV || 1.5}
+              wear={wearMetrics}
               selectedCellIdx={selectedCell}
+              onSelectCell={setSelectedCell}
             />
           </div>
 
-          {/* Section: Pulse & Verify Stepper Chart */}
-          <div className="glass-panel" style={{ padding: '20px', borderRadius: '12px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
+          {/* Section: Dual-Axis ISPP Pulse Staircase, FN Operating Point & Pulse Telemetry */}
+          <div className="glass-panel" style={{ padding: '20px', borderRadius: '12px', background: '#FFFFFF', color: '#000000' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', flexWrap: 'wrap', gap: '8px' }}>
               <div>
-                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: 'var(--text-secondary)', fontWeight: 700 }}>
-                  ISPP VOLTAGE STAIRCASE & VERIFY TELEMETRY
+                <span style={{ fontFamily: 'var(--font-mono)', fontSize: '10px', color: '#475569', fontWeight: 700 }}>
+                  ISPP VOLTAGE STAIRCASE & FOWLER–NORDHEIM PULSE TELEMETRY
                 </span>
-                <div style={{ fontSize: '15px', fontWeight: 800, color: 'var(--text-main)' }}>
-                  Pulse-by-Pulse Threshold Evolution
+                <div style={{ fontSize: '15px', fontWeight: 800, color: '#000000' }}>
+                  Pulse-by-Pulse Threshold Evolution {isShowingPreview ? '(Live Model Trajectory)' : '(Measured Array Program)'}
                 </div>
               </div>
 
-              {pulsesToDisplay.length > 0 && (
-                <span className="qml-badge qml-badge-emerald" style={{ fontSize: '10px' }}>
-                  {pulsesToDisplay.length} Pulses Applied · {pulsesToDisplay.at(-1)?.verified ? 'Verified ✓' : 'In Progress'}
-                </span>
-              )}
+              <span className={`qml-badge ${activePulses.at(-1)?.verified ? 'qml-badge-emerald' : 'qml-badge-cyan'}`} style={{ fontSize: '10px' }}>
+                {activePulses.length} Pulses · Peak {activePulses.at(-1)?.voltageV.toFixed(1)} V · Final Vt {activePulses.at(-1)?.vtV.toFixed(3)} V
+              </span>
             </div>
 
-            {pulsesToDisplay.length > 0 ? (
-              <PulseVerifyChart pulses={pulsesToDisplay} verifyVt={programSettings.verifyVtV} />
-            ) : (
-              <div
-                style={{
-                  height: '140px',
-                  display: 'grid',
-                  placeItems: 'center',
-                  fontFamily: 'var(--font-mono)',
-                  fontSize: '11px',
-                  color: 'var(--text-secondary)',
-                  background: 'var(--bg-elevated)',
-                  borderRadius: '8px',
-                  border: '1px dashed var(--border-light)',
-                }}
-              >
-                Run automatic ISPP or click "STEP 1 PULSE" to view pulse trajectory.
-              </div>
-            )}
+            <PulseVerifyChart
+              pulses={activePulses}
+              verifyVt={programSettings.verifyVtV || 1.5}
+              isPreview={isShowingPreview}
+            />
+
+            <FnOperatingCurveChart pulses={activePulses} />
+
+            {/* Quantitative Step-by-Step Pulse Table */}
+            <div style={{ marginTop: '14px', maxHeight: '190px', overflowY: 'auto', border: '1px solid #cbd5e1', borderRadius: '8px' }}>
+              <table style={{ width: '100%', borderCollapse: 'collapse', fontFamily: 'var(--font-mono)', fontSize: '11px', color: '#000000' }}>
+                <thead style={{ position: 'sticky', top: 0, background: '#f8fafc', borderBottom: '1.5px solid #cbd5e1', textAlign: 'right' }}>
+                  <tr>
+                    <th style={{ padding: '6px 8px', textAlign: 'left' }}>Pulse</th>
+                    <th style={{ padding: '6px 8px' }}>Vpgm (V)</th>
+                    <th style={{ padding: '6px 8px' }}>Vox (V)</th>
+                    <th style={{ padding: '6px 8px' }}>E_ox (GV/m)</th>
+                    <th style={{ padding: '6px 8px' }}>J_FN (A/m²)</th>
+                    <th style={{ padding: '6px 8px' }}>ΔQ (fC)</th>
+                    <th style={{ padding: '6px 8px' }}>Q_FG (fC)</th>
+                    <th style={{ padding: '6px 8px' }}>Vt (V)</th>
+                    <th style={{ padding: '6px 8px', textAlign: 'center' }}>Verify</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {activePulses.map((p) => (
+                    <tr
+                      key={p.index}
+                      style={{
+                        borderBottom: '1px solid #e2e8f0',
+                        background: p.verified ? '#ecfdf5' : '#ffffff',
+                        fontWeight: p.verified ? 700 : 500,
+                      }}
+                    >
+                      <td style={{ padding: '5px 8px', textAlign: 'left' }}>#{p.index}</td>
+                      <td style={{ padding: '5px 8px' }}>{p.voltageV.toFixed(2)}</td>
+                      <td style={{ padding: '5px 8px' }}>{p.oxideDropV.toFixed(2)}</td>
+                      <td style={{ padding: '5px 8px' }}>{(p.fieldVm / 1e9).toFixed(3)}</td>
+                      <td style={{ padding: '5px 8px' }}>{p.currentDensity > 0 ? p.currentDensity.toExponential(2) : '0.00'}</td>
+                      <td style={{ padding: '5px 8px' }}>{p.deltaChargeFc.toExponential(2)}</td>
+                      <td style={{ padding: '5px 8px' }}>{p.chargeFc.toFixed(4)}</td>
+                      <td style={{ padding: '5px 8px', color: '#1d4ed8' }}>{p.vtV.toFixed(3)}</td>
+                      <td style={{ padding: '5px 8px', textAlign: 'center', color: p.verified ? '#15803d' : '#64748b' }}>
+                        {p.verified ? 'PASS ✓' : 'STEP'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
 
         </div>
@@ -858,184 +938,404 @@ export default function NandLabView({
   );
 }
 
-// Sub-component: Gaussian Threshold Voltage Distribution Chart
-function ThresholdDistributionChart({ cells = [], readRefV = 1.2, selectedCellIdx = 0 }) {
-  const W = 680;
-  const H = 160;
-  const pad = { top: 15, right: 30, bottom: 30, left: 45 };
+// Sub-component: Real Physics Threshold Voltage Distribution Chart (driven by wear sigma & actual cells)
+function ThresholdDistributionChart({
+  cells = [],
+  readCells = null,
+  readRefV = 1.2,
+  verifyVtV = 1.5,
+  wear = { thresholdSigmaV: 0.025, wearFraction: 0 },
+  selectedCellIdx = 0,
+  onSelectCell,
+}) {
+  const W = 720;
+  const H = 205;
+  const pad = { top: 24, right: 28, bottom: 42, left: 46 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
-  // X scale: 0.0 V to 2.5 V
   const minV = 0.0;
-  const maxV = 2.5;
-  const scaleX = (v) => pad.left + ((v - minV) / (maxV - minV)) * plotW;
+  const maxV = 3.0;
+  const scaleX = (v) => pad.left + (Math.max(minV, Math.min(maxV, v)) / (maxV - minV)) * plotW;
   const scaleY = (pdf) => pad.top + plotH - pdf * plotH;
+  const gaussian = (x, mu, sigma) => Math.exp(-0.5 * Math.pow((x - mu) / Math.max(0.03, sigma), 2));
 
-  // Gaussian PDF helper
-  const gaussian = (x, mu, sigma) => {
-    return Math.exp(-0.5 * Math.pow((x - mu) / sigma, 2));
-  };
+  // Derive real cell Vt values (prefer lastRead noisy/measured values when read)
+  const cellVts = cells.map((cell, idx) => readCells?.[idx]?.measuredVtV ?? cellThresholdV(cell.chargeFc));
+  const erasedVts = cellVts.filter((vt) => vt < readRefV);
+  const progVts = cellVts.filter((vt) => vt >= readRefV);
 
-  // Generate curves for Erased state (mu = 0.45, sigma = 0.12) and Programmed state (mu = 1.75, sigma = 0.15)
-  const pts = 80;
-  const erasedPath = Array.from({ length: pts }, (_, i) => {
-    const v = minV + (i / (pts - 1)) * (maxV - minV);
-    const y = scaleY(gaussian(v, 0.45, 0.12) * 0.9);
-    return `${i === 0 ? 'M' : 'L'} ${scaleX(v).toFixed(1)} ${y.toFixed(1)}`;
-  }).join(' ');
+  const sigmaEff = Math.max(0.065, (wear.thresholdSigmaV || 0.025) * 1.45);
+  const muErased = erasedVts.length > 0
+    ? erasedVts.reduce((a, b) => a + b, 0) / erasedVts.length
+    : 0.45 + 0.7 * (wear.wearFraction || 0);
+  const muProg = progVts.length > 0
+    ? progVts.reduce((a, b) => a + b, 0) / progVts.length
+    : Math.max(verifyVtV + 0.16 - 0.7 * (wear.wearFraction || 0), 1.35);
 
-  const progPath = Array.from({ length: pts }, (_, i) => {
-    const v = minV + (i / (pts - 1)) * (maxV - minV);
-    const y = scaleY(gaussian(v, 1.75, 0.14) * 0.9);
-    return `${i === 0 ? 'M' : 'L'} ${scaleX(v).toFixed(1)} ${y.toFixed(1)}`;
-  }).join(' ');
+  const pts = 96;
+  const buildCurve = (mu, sigma) =>
+    Array.from({ length: pts }, (_, i) => {
+      const v = minV + (i / (pts - 1)) * (maxV - minV);
+      const y = scaleY(gaussian(v, mu, sigma) * 0.88);
+      return `${i === 0 ? 'M' : 'L'} ${scaleX(v).toFixed(1)} ${y.toFixed(1)}`;
+    }).join(' ');
+
+  const erasedPath = buildCurve(muErased, sigmaEff);
+  const progPath = buildCurve(muProg, sigmaEff * 1.12);
+  const erasedArea = `${erasedPath} L ${scaleX(maxV).toFixed(1)} ${(pad.top + plotH).toFixed(1)} L ${scaleX(minV).toFixed(1)} ${(pad.top + plotH).toFixed(1)} Z`;
+  const progArea = `${progPath} L ${scaleX(maxV).toFixed(1)} ${(pad.top + plotH).toFixed(1)} L ${scaleX(minV).toFixed(1)} ${(pad.top + plotH).toFixed(1)} Z`;
+
+  const marginLow = Math.min(readRefV, muErased + 1.8 * sigmaEff);
+  const marginHigh = Math.max(readRefV, muProg - 1.8 * sigmaEff);
+  const xTicks = [0, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0];
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-      {/* Background Floor */}
-      <line x1={pad.left} x2={W - pad.right} y1={pad.top + plotH} y2={pad.top + plotH} stroke="var(--border-light)" strokeWidth="1" />
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
+      {/* Shaded Sense Margin Window */}
+      {marginHigh > marginLow && (
+        <rect
+          x={scaleX(marginLow)}
+          y={pad.top}
+          width={scaleX(marginHigh) - scaleX(marginLow)}
+          height={plotH}
+          fill="rgba(16, 185, 129, 0.08)"
+        />
+      )}
 
-      {/* Erased State Bell Curve (Grey / Blue-Grey) */}
-      <path d={erasedPath} fill="none" stroke="#64748b" strokeWidth="2" />
-      <text x={scaleX(0.45)} y={pad.top + 20} fill="#64748b" fontSize="10" fontFamily="var(--font-mono)" textAnchor="middle" fontWeight="700">
-        Erased State ("1")
+      {/* Grid lines */}
+      {xTicks.map((tick) => (
+        <g key={tick}>
+          <line
+            x1={scaleX(tick)}
+            x2={scaleX(tick)}
+            y1={pad.top}
+            y2={pad.top + plotH}
+            stroke="#e2e8f0"
+            strokeDasharray="2,3"
+          />
+          <text x={scaleX(tick)} y={H - 22} fill="#334155" fontSize="10" fontFamily="monospace" textAnchor="middle">
+            {tick.toFixed(1)}V
+          </text>
+        </g>
+      ))}
+      <line x1={pad.left} x2={W - pad.right} y1={pad.top + plotH} y2={pad.top + plotH} stroke="#64748b" strokeWidth="1.2" />
+      <line x1={pad.left} x2={pad.left} y1={pad.top} y2={pad.top + plotH} stroke="#64748b" strokeWidth="1.2" />
+
+      {/* Distributions */}
+      <path d={erasedArea} fill="rgba(100, 116, 139, 0.14)" />
+      <path d={erasedPath} fill="none" stroke="#475569" strokeWidth="2.2" />
+      <text x={scaleX(muErased)} y={pad.top + 14} fill="#334155" fontSize="10" fontFamily="monospace" textAnchor="middle" fontWeight="700">
+        Erased "1" (μ={muErased.toFixed(2)}V)
       </text>
 
-      {/* Programmed State Bell Curve (Blue) */}
-      <path d={progPath} fill="none" stroke="#2563eb" strokeWidth="2" />
-      <text x={scaleX(1.75)} y={pad.top + 20} fill="#2563eb" fontSize="10" fontFamily="var(--font-mono)" textAnchor="middle" fontWeight="700">
-        Programmed State ("0")
+      <path d={progArea} fill="rgba(37, 99, 235, 0.14)" />
+      <path
+        d={progPath}
+        fill="none"
+        stroke="#2563eb"
+        strokeWidth="2.2"
+        strokeDasharray={progVts.length > 0 ? 'none' : '5,4'}
+      />
+      <text x={scaleX(muProg)} y={pad.top + 14} fill="#1d4ed8" fontSize="10" fontFamily="monospace" textAnchor="middle" fontWeight="700">
+        Prog "0" (μ={muProg.toFixed(2)}V){progVts.length === 0 ? ' target' : ''}
       </text>
 
-      {/* Vref Decision Boundary Line (Amber) */}
+      {/* Vverify Marker */}
+      <line
+        x1={scaleX(verifyVtV)}
+        x2={scaleX(verifyVtV)}
+        y1={pad.top + 20}
+        y2={pad.top + plotH}
+        stroke="#7c3aed"
+        strokeWidth="1.4"
+        strokeDasharray="3,3"
+      />
+      <text x={scaleX(verifyVtV)} y={pad.top + plotH - 6} fill="#6d28d9" fontSize="9" fontFamily="monospace" textAnchor="middle" fontWeight="700">
+        Vverify={verifyVtV.toFixed(2)}V
+      </text>
+
+      {/* Vref Decision Boundary */}
       <line
         x1={scaleX(readRefV)}
         x2={scaleX(readRefV)}
         y1={pad.top}
         y2={pad.top + plotH}
-        stroke="#f59e0b"
-        strokeWidth="2"
-        strokeDasharray="4,3"
+        stroke="#d97706"
+        strokeWidth="2.2"
+        strokeDasharray="5,3"
       />
-      <text x={scaleX(readRefV)} y={pad.top + 10} fill="#b45309" fontSize="10" fontFamily="var(--font-mono)" textAnchor="middle" fontWeight="700">
+      <text x={scaleX(readRefV)} y={pad.top - 6} fill="#b45309" fontSize="10" fontFamily="monospace" textAnchor="middle" fontWeight="800">
         Vref = {readRefV.toFixed(2)} V
       </text>
 
-      {/* Plot Active 8 Cells on the X axis */}
-      {cells.map((cell, idx) => {
-        const vt = cellThresholdV(cell.chargeFc);
-        const x = scaleX(vt);
-        const isSelected = idx === selectedCellIdx;
-        const isProg = vt >= readRefV;
-
-        return (
-          <g key={idx}>
-            <circle
-              cx={x}
-              cy={pad.top + plotH}
-              r={isSelected ? 6 : 4}
-              fill={isSelected ? '#2563eb' : isProg ? '#0284c7' : '#64748b'}
-              stroke="#FFFFFF"
-              strokeWidth="1.5"
-            />
-            {isSelected && (
-              <text x={x} y={pad.top + plotH - 12} fill="#2563eb" fontSize="9" fontFamily="var(--font-mono)" textAnchor="middle" fontWeight="800">
-                C{idx}
+      {/* Active 8 Cells plotted at exact Vt coordinates with non-overlapping cluster callouts */}
+      {(() => {
+        const grouped = new Map();
+        cellVts.forEach((vt, idx) => {
+          const key = vt.toFixed(2);
+          if (!grouped.has(key)) grouped.set(key, []);
+          grouped.get(key).push({ vt, idx });
+        });
+        const items = [];
+        grouped.forEach((group) => {
+          const repVt = group[0].vt;
+          const cx = scaleX(repVt);
+          const hasSelected = group.some((g) => g.idx === selectedCellIdx);
+          const isProg = repVt >= readRefV;
+          const label = group.length === 1
+            ? `C${group[0].idx}`
+            : group.length === 8
+              ? 'C0–C7'
+              : group.map((g) => `C${g.idx}`).join(',');
+          const cy = pad.top + plotH - 5;
+          items.push(
+            <g
+              key={repVt.toFixed(3)}
+              style={{ cursor: 'pointer' }}
+              onClick={() => onSelectCell && onSelectCell(group[0].idx)}
+            >
+              <circle
+                cx={cx}
+                cy={cy}
+                r={hasSelected ? 6.5 : 5}
+                fill={hasSelected ? '#000000' : isProg ? '#2563eb' : '#64748b'}
+                stroke="#ffffff"
+                strokeWidth="1.6"
+              />
+              <text
+                x={cx}
+                y={cy - 10}
+                fill={hasSelected ? '#000000' : '#334155'}
+                fontSize="9.5"
+                fontFamily="monospace"
+                fontWeight="800"
+                textAnchor="middle"
+              >
+                {label}
               </text>
-            )}
-          </g>
-        );
-      })}
+            </g>
+          );
+        });
+        return items;
+      })()}
 
-      {/* Axis Labels */}
-      <text x={pad.left} y={H - 8} fill="var(--text-secondary)" fontSize="10" fontFamily="var(--font-mono)">
-        0.0 V
+      <text x={pad.left - 8} y={pad.top + plotH / 2} fill="#475569" fontSize="9.5" fontFamily="monospace" textAnchor="middle" transform={`rotate(-90 ${pad.left - 24} ${pad.top + plotH / 2})`}>
+        Density
       </text>
-      <text x={W - pad.right} y={H - 8} fill="var(--text-secondary)" fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
-        2.5 V (Threshold Vt)
+      <text x={W / 2} y={H - 5} fill="#000000" fontSize="10" fontFamily="monospace" fontWeight="700" textAnchor="middle">
+        Cell Threshold Voltage Vt (V) · Click C0–C7 dots to inspect
       </text>
     </svg>
   );
 }
 
-// Sub-component: Pulse and Verify Chart
-function PulseVerifyChart({ pulses = [], verifyVt = 1.5 }) {
-  const W = 680;
-  const H = 160;
-  const pad = { top: 15, right: 30, bottom: 25, left: 45 };
-
+// Sub-component: True Dual-Axis Stepped ISPP Staircase & Vt Evolution Chart
+function PulseVerifyChart({ pulses = [], verifyVt = 1.5, isPreview = false }) {
+  const W = 720;
+  const H = 220;
+  const pad = { top: 24, right: 54, bottom: 38, left: 52 };
   const plotW = W - pad.left - pad.right;
   const plotH = H - pad.top - pad.bottom;
 
-  const maxVt = Math.max(2.2, ...pulses.map((p) => p.vtV));
+  const n = pulses.length;
+  const maxVt = Math.max(2.5, verifyVt + 0.6, ...pulses.map((p) => p.vtV));
+  const minPgmV = 12.0;
+  const maxPgmV = Math.max(25.0, ...pulses.map((p) => p.voltageV + 1.0));
 
-  const scaleX = (idx) => pad.left + (idx / Math.max(1, pulses.length - 1)) * plotW;
-  const scaleY = (vt) => pad.top + plotH - (vt / maxVt) * plotH;
+  const scaleX = (i) => pad.left + ((i + 0.5) / Math.max(1, n)) * plotW;
+  const scaleLeftX = (i) => pad.left + (i / Math.max(1, n)) * plotW;
+  const scaleVtY = (vt) => pad.top + plotH - (vt / maxVt) * plotH;
+  const scaleVpgmY = (vp) => pad.top + plotH - ((vp - minPgmV) / (maxPgmV - minPgmV)) * plotH;
 
-  const thresholdPath = pulses.map((p, idx) => {
-    return `${idx === 0 ? 'M' : 'L'} ${scaleX(idx).toFixed(1)} ${scaleY(p.vtV).toFixed(1)}`;
-  }).join(' ');
+  // True Square-Stepped ISPP Staircase Path
+  let stairPath = '';
+  pulses.forEach((p, idx) => {
+    const xStart = scaleLeftX(idx);
+    const xEnd = scaleLeftX(idx + 1);
+    const yV = scaleVpgmY(p.voltageV);
+    const yBase = pad.top + plotH;
+    if (idx === 0) {
+      stairPath += `M ${xStart.toFixed(1)} ${yBase.toFixed(1)} L ${xStart.toFixed(1)} ${yV.toFixed(1)} L ${xEnd.toFixed(1)} ${yV.toFixed(1)}`;
+    } else {
+      stairPath += ` L ${xStart.toFixed(1)} ${yV.toFixed(1)} L ${xEnd.toFixed(1)} ${yV.toFixed(1)}`;
+    }
+  });
+  if (n > 0) stairPath += ` L ${scaleLeftX(n).toFixed(1)} ${(pad.top + plotH).toFixed(1)}`;
 
-  const pulseVPath = pulses.map((p, idx) => {
-    const vFraction = (p.voltageV - 12) / (26 - 12);
-    const yPulse = pad.top + plotH - vFraction * (plotH * 0.35);
-    return `${idx === 0 ? 'M' : 'L'} ${scaleX(idx).toFixed(1)} ${yPulse.toFixed(1)}`;
-  }).join(' ');
+  const vtPath = pulses
+    .map((p, idx) => `${idx === 0 ? 'M' : 'L'} ${scaleX(idx).toFixed(1)} ${scaleVtY(p.vtV).toFixed(1)}`)
+    .join(' ');
+
+  const vtTicks = [0, 0.5, 1.0, 1.5, 2.0, 2.5];
+  const pgmTicks = [14, 18, 22, 24];
 
   return (
-    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: '100%', overflow: 'visible' }}>
-      {/* Verify Target Line */}
+    <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
+      {/* Horizontal Vt Grid Lines & Left Y-Axis */}
+      {vtTicks.filter((t) => t <= maxVt).map((t) => (
+        <g key={t}>
+          <line x1={pad.left} x2={W - pad.right} y1={scaleVtY(t)} y2={scaleVtY(t)} stroke="#e2e8f0" strokeDasharray="2,3" />
+          <text x={pad.left - 8} y={scaleVtY(t) + 3} fill="#1d4ed8" fontSize="9.5" fontFamily="monospace" fontWeight="700" textAnchor="end">
+            {t.toFixed(1)}V
+          </text>
+        </g>
+      ))}
+
+      {/* Right Y-Axis Vpgm Ticks */}
+      {pgmTicks.filter((v) => v <= maxPgmV).map((v) => (
+        <text key={v} x={W - pad.right + 8} y={scaleVpgmY(v) + 3} fill="#b45309" fontSize="9.5" fontFamily="monospace" fontWeight="700">
+          {v}V
+        </text>
+      ))}
+
+      {/* Axes Borders */}
+      <line x1={pad.left} x2={W - pad.right} y1={pad.top + plotH} y2={pad.top + plotH} stroke="#64748b" strokeWidth="1.2" />
+      <line x1={pad.left} x2={pad.left} y1={pad.top} y2={pad.top + plotH} stroke="#1d4ed8" strokeWidth="1.5" />
+      <line x1={W - pad.right} x2={W - pad.right} y1={pad.top} y2={pad.top + plotH} stroke="#d97706" strokeWidth="1.5" />
+
+      {/* Verify Target Threshold Line */}
       <line
         x1={pad.left}
         x2={W - pad.right}
-        y1={scaleY(verifyVt)}
-        y2={scaleY(verifyVt)}
-        stroke="#f59e0b"
-        strokeWidth="1.5"
-        strokeDasharray="4,3"
+        y1={scaleVtY(verifyVt)}
+        y2={scaleVtY(verifyVt)}
+        stroke="#059669"
+        strokeWidth="1.6"
+        strokeDasharray="5,3"
       />
-      <text
-        x={W - pad.right}
-        y={scaleY(verifyVt) - 5}
-        fill="#b45309"
-        fontSize="9"
-        fontFamily="var(--font-mono)"
-        textAnchor="end"
-        fontWeight="700"
-      >
-        Vverify = {verifyVt.toFixed(2)} V
+      <text x={pad.left + 8} y={scaleVtY(verifyVt) - 5} fill="#047857" fontSize="9.5" fontFamily="monospace" fontWeight="800">
+        Verify Target Vverify = {verifyVt.toFixed(2)} V
       </text>
 
-      {/* Program Voltage Staircase Trace */}
-      <path d={pulseVPath} fill="none" stroke="#93c5fd" strokeWidth="1.5" strokeDasharray="3,3" />
-
-      {/* Threshold Voltage Trajectory Trace */}
-      <path d={thresholdPath} fill="none" stroke="#2563eb" strokeWidth="2.5" />
-
-      {/* Pulse Nodes */}
-      {pulses.map((p, idx) => (
-        <circle
-          key={p.index}
-          cx={scaleX(idx)}
-          cy={scaleY(p.vtV)}
-          r={p.verified ? 4.5 : 3.0}
-          fill={p.verified ? '#059669' : '#2563eb'}
-          stroke="#FFFFFF"
-          strokeWidth="1.2"
+      {/* Stepped ISPP Program Voltage Staircase Waveform */}
+      {stairPath && (
+        <path
+          d={stairPath}
+          fill="rgba(245, 158, 11, 0.10)"
+          stroke="#d97706"
+          strokeWidth="2"
         />
+      )}
+
+      {/* Threshold Voltage Trajectory */}
+      {n === 1 ? (
+        <line
+          x1={pad.left}
+          y1={scaleVtY(0.45)}
+          x2={scaleX(0)}
+          y2={scaleVtY(pulses[0].vtV)}
+          stroke="#2563eb"
+          strokeWidth="2.5"
+        />
+      ) : (
+        <path
+          d={vtPath}
+          fill="none"
+          stroke="#2563eb"
+          strokeWidth="2.6"
+          strokeDasharray={isPreview ? '5,3' : 'none'}
+        />
+      )}
+
+      {/* Pulse Data Points */}
+      {pulses.map((p, idx) => (
+        <g key={p.index}>
+          <circle
+            cx={scaleX(idx)}
+            cy={scaleVtY(p.vtV)}
+            r={p.verified ? 5.2 : 3.2}
+            fill={p.verified ? '#16a34a' : '#2563eb'}
+            stroke="#ffffff"
+            strokeWidth="1.4"
+          />
+          {(n <= 10 || idx === 0 || idx === n - 1 || p.verified || idx % Math.ceil(n / 6) === 0) && (
+            <text x={scaleX(idx)} y={H - 22} fill="#334155" fontSize="9" fontFamily="monospace" textAnchor="middle">
+              #{p.index}
+            </text>
+          )}
+        </g>
       ))}
 
-      {/* Baseline */}
-      <line x1={pad.left} x2={W - pad.right} y1={H - pad.bottom} y2={H - pad.bottom} stroke="var(--border-light)" />
-
-      {/* Axis Labels */}
-      <text x={pad.left} y={H - 8} fill="var(--text-secondary)" fontSize="10" fontFamily="var(--font-mono)">
-        Pulse 1 ({pulses[0]?.voltageV.toFixed(1)} V)
+      {/* Axis Legend Titles */}
+      <text x={pad.left} y={13} fill="#1d4ed8" fontSize="9.5" fontFamily="monospace" fontWeight="800">
+        Vt (Left Axis)
       </text>
-      <text x={W - pad.right} y={H - 8} fill="var(--text-secondary)" fontSize="10" fontFamily="var(--font-mono)" textAnchor="end">
-        Pulse {pulses.length} ({pulses.at(-1)?.voltageV.toFixed(1)} V)
+      <text x={W - pad.right} y={13} fill="#b45309" fontSize="9.5" fontFamily="monospace" fontWeight="800" textAnchor="end">
+        ISPP Vpgm Staircase (Right Axis)
+      </text>
+      <text x={W / 2} y={H - 6} fill="#000000" fontSize="10" fontFamily="monospace" fontWeight="700" textAnchor="middle">
+        Sequential Program Pulses ({pulses[0]?.voltageV.toFixed(1)}V ➔ {pulses.at(-1)?.voltageV.toFixed(1)}V)
       </text>
     </svg>
+  );
+}
+
+// Sub-component: Fowler–Nordheim Tunneling Operating Curve J_FN vs E_ox
+function FnOperatingCurveChart({ pulses = [] }) {
+  const W = 720;
+  const H = 135;
+  const pad = { top: 20, right: 28, bottom: 28, left: 52 };
+  const plotW = W - pad.left - pad.right;
+  const plotH = H - pad.top - pad.bottom;
+
+  const minF = 0.8; // GV/m
+  const maxF = 2.1; // GV/m
+  const minLog = -6;
+  const maxLog = 8;
+
+  const samples = Array.from({ length: 64 }, (_, i) => {
+    const fGvm = minF + (i / 63) * (maxF - minF);
+    const j = fnCurrentDensity(fGvm * 1e9, 3.1);
+    const logJ = Math.max(minLog, Math.min(maxLog, Math.log10(Math.max(j, 1e-12))));
+    return { fGvm, logJ };
+  });
+
+  const scaleX = (f) => pad.left + ((Math.max(minF, Math.min(maxF, f)) - minF) / (maxF - minF)) * plotW;
+  const scaleY = (lj) => pad.top + plotH - ((Math.max(minLog, Math.min(maxLog, lj)) - minLog) / (maxLog - minLog)) * plotH;
+
+  const curvePath = samples
+    .map((s, i) => `${i === 0 ? 'M' : 'L'} ${scaleX(s.fGvm).toFixed(1)} ${scaleY(s.logJ).toFixed(1)}`)
+    .join(' ');
+
+  return (
+    <div style={{ marginTop: '14px', paddingTop: '12px', borderTop: '1px solid #e2e8f0' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '4px' }}>
+        <span style={{ fontSize: '11px', fontWeight: 800, color: '#000000', fontFamily: 'var(--font-mono)' }}>
+          FOWLER–NORDHEIM OPERATING REGIME · J_FN vs E_ox (ΦB = 3.10 eV)
+        </span>
+        <span style={{ fontSize: '10px', color: '#475569', fontFamily: 'var(--font-mono)' }}>
+          Dots = Actual Applied Pulse Fields
+        </span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} style={{ width: '100%', height: 'auto', display: 'block' }}>
+        <line x1={pad.left} x2={W - pad.right} y1={pad.top + plotH} y2={pad.top + plotH} stroke="#64748b" strokeWidth="1" />
+        <line x1={pad.left} x2={pad.left} y1={pad.top} y2={pad.top + plotH} stroke="#64748b" strokeWidth="1" />
+        <path d={curvePath} fill="none" stroke="#0284c7" strokeWidth="2.2" />
+
+        {pulses.map((p) => {
+          const fGvm = p.fieldVm / 1e9;
+          const lj = Math.log10(Math.max(p.currentDensity, 1e-12));
+          if (fGvm < minF || fGvm > maxF) return null;
+          return (
+            <circle
+              key={p.index}
+              cx={scaleX(fGvm)}
+              cy={scaleY(Math.max(minLog, lj))}
+              r={p.verified ? 4.8 : 2.6}
+              fill={p.verified ? '#16a34a' : '#f59e0b'}
+              stroke="#ffffff"
+              strokeWidth="1"
+            />
+          );
+        })}
+
+        <text x={pad.left} y={H - 8} fill="#334155" fontSize="9.5" fontFamily="monospace">0.8 GV/m</text>
+        <text x={scaleX(1.4)} y={H - 8} fill="#334155" fontSize="9.5" fontFamily="monospace" textAnchor="middle">1.4 GV/m</text>
+        <text x={W - pad.right} y={H - 8} fill="#334155" fontSize="9.5" fontFamily="monospace" textAnchor="end">2.1 GV/m</text>
+        <text x={pad.left - 8} y={pad.top + 10} fill="#334155" fontSize="9" fontFamily="monospace" textAnchor="end">10⁸</text>
+        <text x={pad.left - 8} y={pad.top + plotH} fill="#334155" fontSize="9" fontFamily="monospace" textAnchor="end">10⁻⁶</text>
+      </svg>
+    </div>
   );
 }

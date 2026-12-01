@@ -155,6 +155,18 @@ export default function Smartphone3DScene({
     screenCanvas.height = 1024;
     const sCtx = screenCanvas.getContext('2d');
 
+    // Preload real activePhoto preview image if available
+    let cachedPhotoImg = null;
+    if (activePhoto?.preview) {
+      const imgObj = new Image();
+      imgObj.onload = () => {
+        cachedPhotoImg = imgObj;
+        drawScreen(saveAnimStage, Date.now() * 0.0016);
+        screenTexture.needsUpdate = true;
+      };
+      imgObj.src = activePhoto.preview;
+    }
+
     const drawScreen = (animStage = 0, pulseT = 0) => {
       if (!sCtx) return;
       if (!powered) {
@@ -164,52 +176,70 @@ export default function Smartphone3DScene({
       }
 
       const grad = sCtx.createLinearGradient(0, 0, 512, 1024);
-      grad.addColorStop(0, '#0f172a');
-      grad.addColorStop(0.5, '#1e293b');
-      grad.addColorStop(1, '#0369a1');
+      grad.addColorStop(0, '#050811');
+      grad.addColorStop(0.55, '#0f172a');
+      grad.addColorStop(1, '#0c4a6e');
       sCtx.fillStyle = grad;
       sCtx.fillRect(0, 0, 512, 1024);
 
       sCtx.fillStyle = '#ffffff';
       sCtx.font = 'bold 26px Inter, sans-serif';
-      sCtx.fillText('09:41', 42, 58);
-      sCtx.font = '20px Inter, sans-serif';
-      sCtx.fillText('5G · UFS 4.0', 345, 58);
+      sCtx.fillText('9:41', 42, 58);
+
+      // Signal bars & realistic battery icon
+      for (let b = 0; b < 4; b++) {
+        sCtx.fillStyle = '#ffffff';
+        sCtx.fillRect(368 + b * 9, 54 - b * 4, 6, 8 + b * 4);
+      }
+      sCtx.strokeStyle = 'rgba(255,255,255,0.8)';
+      sCtx.lineWidth = 2.5;
+      sCtx.beginPath();
+      sCtx.roundRect(415, 38, 48, 22, 5);
+      sCtx.stroke();
+      sCtx.fillStyle = '#22c55e';
+      sCtx.beginPath();
+      sCtx.roundRect(419, 42, 36, 14, 3);
+      sCtx.fill();
 
       if (activePhoto) {
-        sCtx.fillStyle = 'rgba(255, 255, 255, 0.12)';
+        sCtx.fillStyle = 'rgba(255, 255, 255, 0.10)';
         sCtx.beginPath();
-        sCtx.roundRect(36, 130, 440, 440, 26);
+        sCtx.roundRect(32, 130, 448, 450, 28);
         sCtx.fill();
 
         sCtx.fillStyle = '#ffffff';
-        sCtx.font = 'bold 28px Inter, sans-serif';
-        sCtx.fillText(activePhoto.title || activePhoto.name || 'Saved Photograph', 58, 195);
+        sCtx.font = 'bold 26px Inter, sans-serif';
+        sCtx.fillText(activePhoto.title || activePhoto.name || 'Saved Photograph', 54, 185);
 
-        sCtx.font = '20px JetBrains Mono, monospace';
+        sCtx.font = '18px JetBrains Mono, monospace';
         sCtx.fillStyle = '#38bdf8';
-        sCtx.fillText(`${activePhoto.sizeBytes || activePhoto.size || 256} Bytes · LBA 0x00`, 58, 240);
+        sCtx.fillText(`${activePhoto.sizeBytes || activePhoto.size || 256} Bytes · LBA 0x00`, 54, 224);
 
-        // Simulated landscape preview inside OLED card
-        const picGrad = sCtx.createLinearGradient(58, 270, 454, 490);
-        picGrad.addColorStop(0, '#0284c7');
-        picGrad.addColorStop(0.6, '#38bdf8');
-        picGrad.addColorStop(1, '#0f766e');
-        sCtx.fillStyle = picGrad;
+        // Actual photograph inside rounded OLED preview frame
+        sCtx.save();
         sCtx.beginPath();
-        sCtx.roundRect(58, 270, 396, 220, 16);
-        sCtx.fill();
-
-        // Live animated laser scan line if saving
-        if (animStage > 0) {
-          const scanY = 270 + ((Math.sin(pulseT * 3) * 0.5 + 0.5) * 210);
-          sCtx.fillStyle = '#fef08a';
-          sCtx.fillRect(58, scanY, 396, 5);
+        sCtx.roundRect(54, 246, 404, 254, 18);
+        sCtx.clip();
+        if (cachedPhotoImg) {
+          sCtx.drawImage(cachedPhotoImg, 54, 246, 404, 254);
+        } else {
+          const picGrad = sCtx.createLinearGradient(54, 246, 458, 500);
+          picGrad.addColorStop(0, '#0284c7');
+          picGrad.addColorStop(0.6, '#38bdf8');
+          picGrad.addColorStop(1, '#0f766e');
+          sCtx.fillStyle = picGrad;
+          sCtx.fillRect(54, 246, 404, 254);
         }
+        if (animStage > 0) {
+          const scanY = 246 + ((Math.sin(pulseT * 3) * 0.5 + 0.5) * 246);
+          sCtx.fillStyle = 'rgba(254, 240, 138, 0.9)';
+          sCtx.fillRect(54, scanY, 404, 5);
+        }
+        sCtx.restore();
 
         sCtx.fillStyle = '#e2e8f0';
         sCtx.font = '19px JetBrains Mono, monospace';
-        sCtx.fillText('BYTE 0x41 -> [0,1,0,0,0,0,0,1]', 58, 535);
+        sCtx.fillText('BYTE 0x41 -> [0,1,0,0,0,0,0,1]', 54, 545);
       } else {
         sCtx.fillStyle = 'rgba(255, 255, 255, 0.12)';
         sCtx.beginPath();
@@ -406,8 +436,8 @@ export default function Smartphone3DScene({
     phoneGroup.add(islandMesh);
 
     const selfieMesh = new THREE.Mesh(
-      new THREE.CircleGeometry(0.024, 20),
-      new THREE.MeshStandardMaterial({ color: 0x0284c7, metalness: 0.8, roughness: 0.1 })
+      new THREE.CircleGeometry(0.030, 24),
+      new THREE.MeshPhysicalMaterial({ color: 0x0f172a, metalness: 0.85, roughness: 0.04, clearcoat: 1.0, emissive: 0x0369a1, emissiveIntensity: 0.45 })
     );
     selfieMesh.position.set(0.14, phoneH / 2 - 0.16, phoneD / 2 + 0.045);
     phoneGroup.add(selfieMesh);
